@@ -2,91 +2,409 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Theo dõi tình trạng và thống kê số lần phát hiện vật cản của gậy hỗ trợ người khiếm thị.">
 <title>Gậy hỗ trợ người khiếm thị · Thống kê</title>
 <style>
+  :root {
+    color-scheme: light;
+    --bg: #f4f5f7; --surface: #ffffff; --surface-2: #f6f7f9;
+    --ink: #191919; --ink-2: #595959; --line: #e7e7e7; --axis: #c2c2c2;
+    --border: rgba(11,11,11,.10);
+    --accent: #1b64be; --link: #1757ac; --btn-bg: #1b64be; --btn-ink: #ffffff;
+    --btn2-bg: #eaf2fd; --btn2-ink: #0f4a96;
+    --series: #257de0; --series-hi: #1b64be; --track: #e3effc; --band: rgba(37,125,224,.10);
+    --good: #0aac23; --good-bg: #e7f6ea; --good-ink: #0c5a1a;
+    --warn: #e09a00; --warn-bg: #fff4d6; --warn-ink: #6b4800;
+    --bad: #dc3c3d; --bad-bg: #fde8e8; --bad-ink: #8f1f1f;
+    --neutral-bg: #eef0f3;
+    --demo-bg: #3b2a8f; --demo-ink: #ffffff;
+    --focus: #1b64be;
+    --sk: #e9ebef; --sk-hi: #f5f6f8;
+    --radius: 16px;
+    --shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #0b0b0b; --surface: #191919; --surface-2: #222222;
+      --ink: #efefef; --ink-2: #a8a8a8; --line: #303030; --axis: #474747;
+      --border: rgba(255,255,255,.10);
+      --accent: #84b9f3; --link: #84b9f3; --btn-bg: #338ced; --btn-ink: #0b0b0b;
+      --btn2-bg: #1d2c40; --btn2-ink: #b6d5f8;
+      --series: #338ced; --series-hi: #6aabf1; --track: #1c2a3b; --band: rgba(51,140,237,.16);
+      --good: #0aac23; --good-bg: #10301a; --good-ink: #8fe09a;
+      --warn: #fbb315; --warn-bg: #3a2c06; --warn-ink: #ffd56b;
+      --bad: #eb6263; --bad-bg: #3d1414; --bad-ink: #ffaaaa;
+      --neutral-bg: #262626;
+      --demo-bg: #9887ef; --demo-ink: #0b0b0b;
+      --focus: #84b9f3;
+      --sk: #262626; --sk-hi: #303030;
+      --shadow: none;
+    }
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-         background: #f3f4f6; color: #1f2937; }
-  header { background: #1e3a8a; color: #fff; padding: 16px; }
-  header h1 { margin: 0; font-size: 1.2rem; }
-  header p { margin: 4px 0 0; font-size: .85rem; opacity: .85; }
-  main { max-width: 760px; margin: 0 auto; padding: 12px; }
-  .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 12px;
-          box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-  .card h2 { margin: 0 0 12px; font-size: 1rem; }
-  .status { padding: 12px; border-radius: 10px; font-weight: 700; margin-bottom: 10px; text-align: center; }
-  .online { background: #dcfce7; color: #166534; }
-  .stale { background: #fef3c7; color: #92400e; }
-  .none { background: #e5e7eb; color: #4b5563; }
-  .row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0;
-         border-bottom: 1px solid #f3f4f6; font-size: .92rem; }
-  .row:last-child { border-bottom: 0; }
-  .big { font-size: 1.8rem; font-weight: 800; color: #1e3a8a; }
-  .kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
-  .kpi { background: #f9fafb; border-radius: 10px; padding: 10px; text-align: center; }
-  .kpi .label { font-size: .75rem; color: #6b7280; }
-  .kpi .value { font-size: 1.4rem; font-weight: 800; color: #1e3a8a; margin-top: 2px; }
-  select { width: 100%; padding: 12px; font-size: 1rem; border-radius: 10px; border: 1px solid #d1d5db;
-           background: #fff; margin-bottom: 12px; }
-  button, .btn { display: block; width: 100%; padding: 14px; margin-bottom: 8px; border: 0;
-         border-radius: 10px; font-size: 1rem; font-weight: 600; cursor: pointer;
-         text-align: center; text-decoration: none; }
-  .primary { background: #16a34a; color: #fff; }
-  .secondary { background: #e5e7eb; color: #1f2937; }
-  button:disabled { opacity: .6; }
-  table { width: 100%; border-collapse: collapse; font-size: .85rem; }
-  th, td { padding: 6px 4px; border-bottom: 1px solid #f3f4f6; text-align: center; }
-  th { color: #6b7280; font-weight: 600; }
-  td.barcell { width: 35%; text-align: left; }
-  .bar { height: 10px; background: #3b82f6; border-radius: 3px; min-width: 2px; }
-  .muted { color: #6b7280; font-size: .8rem; }
-  .error { background: #fee2e2; color: #991b1b; padding: 10px; border-radius: 10px; margin-bottom: 12px; display: none; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+         font-size: 1rem; line-height: 1.5; background: var(--bg); color: var(--ink); }
+  a { color: var(--link); text-underline-offset: 2px; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+  .sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+             clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .skip { position: absolute; left: 8px; top: -60px; z-index: 50; background: var(--surface); color: var(--ink);
+          padding: 12px 16px; border-radius: 10px; box-shadow: var(--shadow); }
+  .skip:focus { top: 8px; }
+  [hidden] { display: none !important; }
+
+  .demo-bar { position: sticky; top: 0; z-index: 20; background: var(--demo-bg); color: var(--demo-ink);
+              padding: 10px 16px; font-weight: 700; text-align: center; font-size: .95rem; }
+  .demo-bar a { color: inherit; font-weight: 600; margin-left: 6px; }
+  header.top { padding: 20px 16px 4px; max-width: 1120px; margin: 0 auto; display: flex; gap: 12px; align-items: center; }
+  .logo { flex: none; width: 44px; height: 44px; border-radius: 12px; background: var(--btn-bg); color: var(--btn-ink);
+          display: grid; place-items: center; }
+  header.top h1 { margin: 0; font-size: 1.25rem; line-height: 1.25; }
+  header.top p { margin: 2px 0 0; color: var(--ink-2); font-size: .9rem; }
+  main { max-width: 1120px; margin: 0 auto; padding: 12px 12px 32px; }
+
+  .card { background: var(--surface); border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow);
+          border: 1px solid var(--border); min-width: 0; }
+  .card h2 { margin: 0 0 4px; font-size: 1.1rem; line-height: 1.3; }
+  .card .sub { margin: 0 0 14px; color: var(--ink-2); font-size: .9rem; }
+  .eyebrow { margin: 0 0 6px; font-size: .8rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-2); }
+  .stack > * + * { margin-top: 12px; }
+  .muted { color: var(--ink-2); }
+  .small { font-size: .9rem; }
+
+  /* Thông báo */
+  #notices:empty { display: none; }
+  #notices { margin-bottom: 12px; }
+  .notice { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px;
+            margin-bottom: 8px; font-size: .95rem; }
+  .notice.err { background: var(--bad-bg); color: var(--bad-ink); }
+  .notice.info { background: var(--warn-bg); color: var(--warn-ink); }
+  .notice svg { flex: none; margin-top: 2px; }
+  .notice .grow { flex: 1; }
+  .notice button { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid currentColor;
+                   background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; flex: none; }
+
+  /* Tình trạng gậy */
+  .status-card { display: grid; gap: 16px; }
+  @media (min-width: 760px) { .status-card { grid-template-columns: 1.1fr 1fr; align-items: center; } }
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px;
+          font-weight: 700; font-size: 1rem; background: var(--neutral-bg); color: var(--ink); }
+  .pill .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--ink-2); flex: none; }
+  .pill.ok { background: var(--good-bg); color: var(--good-ink); } .pill.ok .dot { background: var(--good); box-shadow: 0 0 0 4px rgba(10,172,35,.18); }
+  .pill.stale { background: var(--warn-bg); color: var(--warn-ink); } .pill.stale .dot { background: var(--warn); }
+  .pill.off { background: var(--bad-bg); color: var(--bad-ink); } .pill.off .dot { background: var(--bad); }
+  .st-headline { margin: 10px 0 2px; font-size: 1.05rem; font-weight: 600; }
+  .st-detail { margin: 0; color: var(--ink-2); font-size: .95rem; }
+  .hero { background: var(--surface-2); border-radius: 14px; padding: 14px 16px; }
+  .hero .label { font-size: .95rem; color: var(--ink-2); }
+  .hero .value { font-size: 3.25rem; font-weight: 700; line-height: 1.05; letter-spacing: -.01em; }
+  .hero .value small { font-size: 1.1rem; font-weight: 600; margin-left: 6px; color: var(--ink-2); }
+  .hero .meta { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .9rem; color: var(--ink-2); }
+  .hero .meta b { color: var(--ink); font-weight: 600; }
+  .hint { margin: 10px 0 0; font-size: .9rem; color: var(--ink-2); }
+  .hint b { color: var(--ink); }
+  .steps { margin: 8px 0 0; padding-left: 22px; }
+  .steps li { margin: 4px 0; }
+
+  /* Chọn ngày */
+  .daybar { margin: 20px 0 12px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: end; justify-content: space-between; }
+  .daybar h2 { margin: 0; font-size: 1.2rem; }
+  .daypick { display: flex; gap: 6px; align-items: stretch; width: 100%; max-width: 440px; }
+  .daypick label { display: block; }
+  .daypick select { flex: 1; min-width: 0; min-height: 48px; padding: 0 12px; font: inherit; font-weight: 600; color: var(--ink);
+                    background: var(--surface); border: 1px solid var(--axis); border-radius: 12px; }
+  .iconbtn { flex: none; width: 48px; min-height: 48px; border-radius: 12px; border: 1px solid var(--axis);
+             background: var(--surface); color: var(--ink); font-size: 1.3rem; cursor: pointer; display: grid; place-items: center; }
+  .iconbtn:disabled { opacity: .4; cursor: default; }
+  .daylabel { font-size: .85rem; font-weight: 600; color: var(--ink-2); margin-bottom: 4px; }
+
+  /* Ô số liệu */
+  .kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+  @media (min-width: 760px) { .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; } }
+  .kpi { padding: 14px 16px; }
+  .kpi .label { font-size: .9rem; color: var(--ink-2); }
+  .kpi .value { font-size: 1.9rem; font-weight: 700; line-height: 1.2; margin-top: 2px; }
+  .kpi .note { font-size: .82rem; color: var(--ink-2); margin-top: 2px; min-height: 1.2em; }
+
+  /* Lưới nội dung */
+  .grid { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 920px) {
+    .grid { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); grid-template-areas: "chart sensors" "table dl" "table gl"; align-items: start; gap: 16px; }
+    #chartCard { grid-area: chart; } #sensorCard { grid-area: sensors; align-self: stretch; }
+    #tableCard { grid-area: table; } #dlCard { grid-area: dl; } #glossCard { grid-area: gl; }
+  }
+  .loading .fade { opacity: .55; transition: opacity .2s; }
+
+  /* Biểu đồ */
+  .chart-wrap { position: relative; margin: 0 -6px; border-radius: 10px; touch-action: pan-y; }
+  .chart-wrap svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .chart-wrap text { font-family: inherit; }
+  .chart-wrap .tick { fill: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .chart-wrap .grid-l { stroke: var(--line); stroke-width: 1; shape-rendering: crispEdges; }
+  .chart-wrap .base-l { stroke: var(--axis); stroke-width: 1; shape-rendering: crispEdges; }
+  .chart-wrap .bar { fill: var(--series); }
+  .chart-wrap .bar.sel { fill: var(--series-hi); }
+  .chart-wrap .zero { fill: var(--axis); }
+  .chart-wrap .band { fill: var(--band); }
+  .chart-wrap .ref { stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 6 4; }
+  .chart-wrap .lbl { fill: var(--ink); font-size: 12px; font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+  .chart-wrap .lbl2 { fill: var(--ink-2); font-size: 12px; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+  .tip { position: absolute; top: 0; left: 0; z-index: 5; pointer-events: none; min-width: 150px; max-width: 230px;
+         background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 12px;
+         box-shadow: 0 6px 20px rgba(0,0,0,.18); padding: 10px 12px; font-size: .88rem; line-height: 1.4; }
+  .tip .v { font-size: 1.15rem; font-weight: 700; }
+  .tip .t { color: var(--ink-2); }
+  .tip .k { display: flex; align-items: center; gap: 6px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0 0; padding: 0; list-style: none; font-size: .85rem; color: var(--ink-2); }
+  .legend li { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: var(--series); }
+  .sw.zero { height: 3px; background: var(--axis); border-radius: 1px; }
+  .sw.ref { height: 0; border-top: 2px dashed var(--ink-2); border-radius: 0; width: 18px; background: none; }
+  .caption { margin: 0 0 8px; font-size: .95rem; }
+
+  /* Cảm biến */
+  .sensors { list-style: none; margin: 0; padding: 0; }
+  .sensors li { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .sensors li:last-child { border-bottom: 0; }
+  .sensors .row1 { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .sensors .name { font-weight: 600; }
+  .sensors .desc { font-size: .82rem; color: var(--ink-2); }
+  .sensors .num { font-weight: 700; font-size: 1.15rem; white-space: nowrap; }
+  .meter { height: 10px; border-radius: 999px; background: var(--track); margin-top: 6px; overflow: hidden; }
+  .meter > span { display: block; height: 100%; border-radius: 999px; background: var(--series); min-width: 0; }
+
+  /* Bảng */
+  .tools { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; margin-bottom: 6px; }
+  .check { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; font-size: .95rem; }
+  .check input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
+  .tbl-wrap { overflow-x: auto; margin: 0 -4px; }
+  table { width: 100%; border-collapse: collapse; font-size: .95rem; font-variant-numeric: tabular-nums; }
+  caption { text-align: left; }
+  th, td { padding: 10px 6px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  thead th { font-size: .8rem; font-weight: 600; color: var(--ink-2); vertical-align: bottom; }
+  tbody tr.z td { color: var(--ink-2); }
+  td.total { font-weight: 700; }
+  td .cm-far { color: var(--ink-2); }
+  .more { margin-top: 10px; }
+
+  /* Nút */
+  .btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 52px; padding: 10px 16px;
+         border: 0; border-radius: 12px; font: inherit; font-weight: 700; cursor: pointer; text-align: center; text-decoration: none; }
+  .btn.primary { background: var(--btn-bg); color: var(--btn-ink); }
+  .btn.secondary { background: var(--btn2-bg); color: var(--btn2-ink); }
+  .btn.ghost { background: transparent; color: var(--link); border: 1px solid var(--axis); min-height: 44px; font-weight: 600; width: auto; display: inline-flex; }
+  .btn:disabled { opacity: .55; cursor: progress; }
+  .btn:not(:disabled):hover { filter: brightness(1.06); }
+  .dl-item + .dl-item { margin-top: 14px; }
+  .dl-item p { margin: 6px 0 0; font-size: .85rem; color: var(--ink-2); }
+  .progress { margin-top: 14px; }
+  .progress progress { width: 100%; height: 10px; accent-color: var(--series); }
+  .progress p { margin: 4px 0 0; font-size: .9rem; }
+
+  /* Giải thích */
+  details.gloss summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 700; font-size: 1.05rem; list-style: none; }
+  details.gloss summary::-webkit-details-marker { display: none; }
+  details.gloss summary::after { content: "+"; margin-left: auto; font-size: 1.4rem; font-weight: 400; color: var(--ink-2); }
+  details.gloss[open] summary::after { content: "–"; }
+  dl.terms { margin: 8px 0 0; }
+  dl.terms dt { font-weight: 700; margin-top: 10px; }
+  dl.terms dd { margin: 2px 0 0; color: var(--ink-2); font-size: .93rem; }
+
+  /* Trạng thái rỗng & khung chờ */
+  .empty { text-align: center; padding: 22px 12px; }
+  .empty .ic { width: 52px; height: 52px; margin: 0 auto 10px; border-radius: 50%; background: var(--neutral-bg); display: grid; place-items: center; color: var(--ink-2); }
+  .empty h3 { margin: 0 0 4px; font-size: 1.05rem; }
+  .empty p { margin: 4px auto 0; max-width: 440px; color: var(--ink-2); }
+  .sk { display: block; border-radius: 8px; background: linear-gradient(90deg, var(--sk) 25%, var(--sk-hi) 50%, var(--sk) 75%);
+        background-size: 200% 100%; animation: shimmer 1.3s linear infinite; color: transparent !important; }
+  .sk.line { height: 1em; margin: 6px 0; }
+  .sk.big { height: 3rem; width: 55%; }
+  .sk.mid { height: 1.9rem; width: 50%; }
+  .sk.chart { height: 200px; }
+  @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+  footer.foot { max-width: 1120px; margin: 0 auto; padding: 0 16px 40px; font-size: .88rem; color: var(--ink-2); }
+  footer.foot .row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  }
+  @media (forced-colors: active) {
+    .bar, .meter > span, .sw { forced-color-adjust: none; }
+    .pill { border: 1px solid CanvasText; }
+  }
+  @media (max-width: 520px) { td .end { display: none; } }
+  @media (max-width: 380px) { th, td { padding: 9px 4px; font-size: .9rem; } .hero .value { font-size: 2.8rem; } }
 </style>
 </head>
 <body>
-<header>
-  <h1>Gậy hỗ trợ người khiếm thị</h1>
-  <p>Thống kê số lần phát hiện vật cản (&lt; 30 cm) theo từng 5 phút</p>
+<a class="skip" href="#ngay">Bỏ qua, đến thống kê theo ngày</a>
+<div class="demo-bar" id="demoBar" hidden role="note">
+  DỮ LIỆU MINH HỌA — không phải số liệu thật của gậy.<a href="./">Xem số liệu thật</a>
+</div>
+
+<header class="top">
+  <div class="logo" aria-hidden="true">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4" r="2"/><path d="M12 7v6l-3 7M12 13l3 7M9 9l-3 3M15 9l1.5 2.5L20 22"/></svg>
+  </div>
+  <div>
+    <h1>Gậy hỗ trợ người khiếm thị</h1>
+    <p>Theo dõi tình trạng gậy và số lần gặp vật cản</p>
+  </div>
 </header>
-<main>
-  <div class="error" id="error"></div>
 
-  <div class="card">
-    <h2>Tình trạng gậy</h2>
-    <div id="online" class="status none">Đang tải…</div>
-    <div class="row"><span>Cập nhật lần cuối</span><span id="updated">—</span></div>
-    <div class="row"><span>5 phút gần nhất</span><span class="big" id="lastTotal">—</span></div>
-    <div class="row"><span>Siêu âm #1 / #2 / Quang</span><span id="lastSensors">—</span></div>
-    <div class="row"><span>Khoảng cách nhỏ nhất</span><span id="lastMin">—</span></div>
-  </div>
+<main id="main">
+  <div id="notices" aria-live="polite"></div>
 
-  <div class="card">
-    <h2>Thống kê theo ngày</h2>
-    <select id="day" onchange="loadDay(this.value)"><option>Đang tải danh sách ngày…</option></select>
-    <div class="kpis">
-      <div class="kpi"><div class="label">Tổng số lần trong ngày</div><div class="value" id="kSum">—</div></div>
-      <div class="kpi"><div class="label">Số khoảng 5 phút</div><div class="value" id="kCount">—</div></div>
-      <div class="kpi"><div class="label">Trung bình / 5 phút</div><div class="value" id="kAvg">—</div></div>
-      <div class="kpi"><div class="label">Nhiều nhất / 5 phút</div><div class="value" id="kMax">—</div></div>
+  <!-- 1. Tình trạng gậy -->
+  <section class="card status-card" id="statusCard" aria-labelledby="stTitle">
+    <div>
+      <p class="eyebrow" id="stTitle">Tình trạng gậy</p>
+      <div role="status" aria-live="polite" aria-atomic="true">
+        <span class="pill" id="stPill"><span class="dot" aria-hidden="true"></span><span id="stPillText">Đang kiểm tra…</span></span>
+      </div>
+      <p class="st-headline" id="stHeadline"><span class="sk line" style="width:70%"></span></p>
+      <p class="st-detail" id="stDetail"><span class="sk line" style="width:50%"></span></p>
+      <div id="stHelp"></div>
     </div>
-    <button class="primary" id="btnDay" onclick="downloadDay()">Tải Excel của ngày này</button>
-    <button class="secondary" id="btnAll" onclick="downloadAll()">Tải Excel thống kê tất cả các ngày</button>
-    <p class="muted">Dữ liệu từ gậy có thể hiện lên trang chậm vài phút.</p>
+    <div class="hero" id="stHero">
+      <div class="label" id="stNowLabel">5 phút gần nhất</div>
+      <div class="value" id="stNow"><span class="sk big"></span></div>
+      <ul class="meta" id="stMeta"></ul>
+      <p class="hint"><b>1 lần</b> = gậy phát hiện vật cản gần hơn <span class="thr">30</span> cm và rung để báo.</p>
+    </div>
+  </section>
+
+  <!-- 2. Chọn ngày -->
+  <div class="daybar" id="ngay" tabindex="-1">
+    <div>
+      <p class="eyebrow" style="margin:0">Thống kê theo ngày</p>
+      <h2 id="dayTitle">Đang tải…</h2>
+    </div>
+    <div style="width:100%;max-width:440px">
+      <label class="daylabel" for="day">Chọn ngày</label>
+      <div class="daypick">
+        <button type="button" class="iconbtn" id="prevDay" aria-label="Ngày trước đó" disabled>&#8249;</button>
+        <select id="day" disabled><option value="">Đang tải danh sách ngày…</option></select>
+        <button type="button" class="iconbtn" id="nextDay" aria-label="Ngày sau đó" disabled>&#8250;</button>
+      </div>
+    </div>
   </div>
 
-  <div class="card">
-    <h2>Chi tiết từng 5 phút</h2>
-    <table>
-      <thead><tr><th>Bắt đầu</th><th>Số lần</th><th></th><th>#1</th><th>#2</th><th>Quang</th><th>Min</th></tr></thead>
-      <tbody id="tbody"><tr><td colspan="7" class="muted">Chưa có dữ liệu</td></tr></tbody>
-    </table>
-  </div>
+  <section id="daySec" aria-labelledby="dayTitle">
+    <div class="kpis fade">
+      <div class="card kpi"><div class="label">Tổng số lần trong ngày</div><div class="value" id="kSum"><span class="sk mid"></span></div><div class="note" id="kSumNote"></div></div>
+      <div class="card kpi"><div class="label">Số khoảng 5 phút có dữ liệu</div><div class="value" id="kCount"><span class="sk mid"></span></div><div class="note" id="kCountNote"></div></div>
+      <div class="card kpi"><div class="label">Trung bình mỗi 5 phút</div><div class="value" id="kAvg"><span class="sk mid"></span></div><div class="note">số lần</div></div>
+      <div class="card kpi"><div class="label">Nhiều nhất trong 5 phút</div><div class="value" id="kMax"><span class="sk mid"></span></div><div class="note" id="kMaxNote"></div></div>
+    </div>
 
-  <p class="muted" id="source"></p>
+    <div class="grid">
+      <section class="card fade" id="chartCard" aria-labelledby="chartTitle">
+        <h2 id="chartTitle">Số lần gặp vật cản theo giờ</h2>
+        <p class="sub">Mỗi cột là 1 khoảng 5 phút. Chạm hoặc rê chuột vào biểu đồ để xem chi tiết.</p>
+        <p class="caption" id="chartSummary"></p>
+        <div class="chart-wrap" id="chartWrap" tabindex="0" role="group"
+             aria-label="Biểu đồ số lần theo thời gian. Dùng phím mũi tên trái, phải để nghe từng khoảng 5 phút. Bảng chi tiết bên dưới có đủ số liệu.">
+          <div id="chart"><span class="sk chart"></span></div>
+          <div class="tip" id="tip" hidden aria-hidden="true"></div>
+        </div>
+        <p class="sr-only" id="chartLive" aria-live="polite"></p>
+        <ul class="legend" id="chartLegend" aria-hidden="true">
+          <li><span class="sw"></span>Số lần trong 5 phút</li>
+          <li><span class="sw zero"></span>Có đo, không gặp vật cản</li>
+          <li id="avgLegend"><span class="sw ref"></span><span id="avgLegendText">Mức trung bình</span></li>
+        </ul>
+        <div id="chartEmpty"></div>
+      </section>
+
+      <section class="card fade" id="sensorCard" aria-labelledby="sensorTitle">
+        <h2 id="sensorTitle">Cảm biến nào phát hiện?</h2>
+        <p class="sub">Số lần mỗi cảm biến thấy vật cản trong ngày.</p>
+        <ul class="sensors" id="sensors"><li><span class="sk line"></span><span class="sk line" style="width:60%"></span></li></ul>
+        <p class="hint" id="sensorNote">Một lần gặp vật cản có thể do nhiều cảm biến cùng thấy, nên cộng 3 cảm biến có thể lớn hơn tổng số lần.</p>
+        <p class="hint" id="minDay"></p>
+      </section>
+
+      <section class="card" id="dlCard" aria-labelledby="dlTitle">
+        <h2 id="dlTitle">Tải về file Excel</h2>
+        <p class="sub">Mở được bằng Excel, Google Trang tính hoặc ứng dụng bảng tính trên điện thoại.</p>
+        <div class="dl-item">
+          <button type="button" class="btn primary" id="btnDay" disabled>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 21h16"/></svg>
+            <span id="btnDayText">Tải Excel của ngày này</span>
+          </button>
+          <p>Gồm 3 trang: Tổng hợp · Thống kê 5 phút · Dữ liệu khoảng cách (từng giây).</p>
+        </div>
+        <div class="dl-item">
+          <button type="button" class="btn secondary" id="btnAll" disabled>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 21h16"/></svg>
+            <span id="btnAllText">Tải Excel tất cả các ngày</span>
+          </button>
+          <p>Gồm 3 trang: Tổng hợp · Theo ngày · Thống kê 5 phút.</p>
+        </div>
+        <div class="progress" id="dlProg" hidden>
+          <progress id="dlBar" max="1" value="0"></progress>
+        </div>
+        <p class="small" id="dlText" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="card fade" id="tableCard" aria-labelledby="tableTitle">
+        <h2 id="tableTitle">Chi tiết từng 5 phút</h2>
+        <p class="sub">Mới nhất ở trên cùng. Ô màu nhạt là khoảng không gặp vật cản.</p>
+        <div class="tools">
+          <label class="check"><input type="checkbox" id="hideZero"> Chỉ hiện khoảng có vật cản</label>
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <caption class="sr-only" id="tblCaption">Chi tiết từng khoảng 5 phút</caption>
+            <thead><tr>
+              <th scope="col">Thời gian</th>
+              <th scope="col">Số lần</th>
+              <th scope="col"><span aria-hidden="true">SA #1</span><span class="sr-only">Siêu âm số 1</span></th>
+              <th scope="col"><span aria-hidden="true">SA #2</span><span class="sr-only">Siêu âm số 2</span></th>
+              <th scope="col">Quang</th>
+              <th scope="col">Gần nhất<br>(cm)</th>
+            </tr></thead>
+            <tbody id="tbody"><tr><td colspan="6"><span class="sk line"></span><span class="sk line"></span></td></tr></tbody>
+          </table>
+        </div>
+        <div class="more" id="moreWrap" hidden><button type="button" class="btn ghost" id="btnMore">Xem thêm</button></div>
+        <p class="hint">Thời gian = giờ bắt đầu của khoảng 5 phút. SA = cảm biến siêu âm, Quang = cảm biến quang (laser). “Gần nhất” = vật gần nhất đo được trong 5 phút đó (cm).</p>
+      </section>
+
+      <section class="card" id="glossCard">
+        <details class="gloss">
+          <summary>Cách đọc các con số</summary>
+          <dl class="terms">
+            <dt>1 lần</dt><dd>Gậy phát hiện vật cản gần hơn <span class="thr">30</span> cm và rung để báo cho người dùng. Vật cản đứng yên trước gậy chỉ tính 1 lần.</dd>
+            <dt>Khoảng 5 phút</dt><dd>Gậy cộng số lần trong từng 5 phút rồi gửi lên mạng. Số khoảng 5 phút cho biết gậy đã bật bao lâu trong ngày (12 khoảng ≈ 1 giờ).</dd>
+            <dt>Siêu âm #1, #2 (HC-SR04)</dt><dd>Hai cảm biến đo khoảng cách bằng sóng âm, nhìn về phía trước.</dd>
+            <dt>Quang (GY-53)</dt><dd>Cảm biến đo khoảng cách bằng tia laser hồng ngoại, bổ sung cho siêu âm.</dd>
+            <dt>Gần nhất</dt><dd>Khoảng cách nhỏ nhất mà các cảm biến đo được. Dưới <span class="thr">30</span> cm là gậy rung.</dd>
+            <dt>Đang hoạt động</dt><dd>Gậy đã gửi dữ liệu trong khoảng 12 phút gần đây. Dữ liệu có thể hiện lên trang chậm vài phút.</dd>
+          </dl>
+        </details>
+      </section>
+    </div>
+  </section>
 </main>
 
+<footer class="foot">
+  <div class="row">
+    <span id="source"></span>
+    <span id="refreshInfo">Tự làm mới: tình trạng mỗi 1 phút, số liệu mỗi 2 phút.</span>
+    <button type="button" class="btn ghost" id="btnRefresh">Làm mới ngay</button>
+  </div>
+</footer>
+
 <script>
+'use strict';
 // ---------- Cấu hình ----------
 // Để trống owner/repo: tự nhận từ địa chỉ trang https://<owner>.github.io/<repo>/
 const CONFIG = { owner: '', repo: '', branch: 'data' };
@@ -100,24 +418,136 @@ const CONFIG = { owner: '', repo: '', branch: 'data' };
 })();
 const API = 'https://api.github.com/repos/' + CONFIG.owner + '/' + CONFIG.repo + '/contents/';
 const RAW = 'https://raw.githubusercontent.com/' + CONFIG.owner + '/' + CONFIG.repo + '/' + CONFIG.branch + '/';
+const DEMO = new URLSearchParams(location.search).get('demo') === '1';
+const ONLINE_MIN = 12;           // coi là "đang hoạt động" nếu có dữ liệu trong 12 phút gần đây
+const API_TTL = 5 * 60 * 1000;   // nhớ kết quả GitHub API 5 phút để tiết kiệm lượt gọi
 
+// ---------- Dữ liệu minh họa (chỉ dùng khi mở bằng ?demo=1) ----------
+const DEMO_DATA = DEMO ? {
+  status: { updated: '2026-12-21 00:25:00', updated_epoch: 1797787500, threshold: 30,
+    window: { start: '2026-12-21 00:20:00', end: '2026-12-21 00:25:00', total: 1, s: [1, 0, 0], min: 10.0 },
+    events_since_boot: 9, uptime_s: 2700 },
+  days: {
+    '2026-12-20': 'bat_dau,ket_thuc,tong_so_lan,so_lan_sr04_1,so_lan_sr04_2,so_lan_gy53,min_cm\n' +
+      '2026-12-20 23:40:00,2026-12-20 23:45:00,5,3,2,2,10.0\n2026-12-20 23:45:00,2026-12-20 23:50:00,1,0,1,0,20.0\n' +
+      '2026-12-20 23:50:00,2026-12-20 23:55:00,0,0,0,0,300.0\n2026-12-20 23:55:00,2026-12-21 00:00:00,1,1,0,0,20.0\n',
+    '2026-12-21': 'bat_dau,ket_thuc,tong_so_lan,so_lan_sr04_1,so_lan_sr04_2,so_lan_gy53,min_cm\n' +
+      '2026-12-21 00:00:00,2026-12-21 00:05:00,1,0,0,1,25.0\n2026-12-21 00:05:00,2026-12-21 00:10:00,0,0,0,0,300.0\n' +
+      '2026-12-21 00:10:00,2026-12-21 00:15:00,0,0,0,0,300.0\n2026-12-21 00:15:00,2026-12-21 00:20:00,0,0,0,0,300.0\n' +
+      '2026-12-21 00:20:00,2026-12-21 00:25:00,1,1,0,0,10.0\n'
+  },
+  // Rút gọn: chỉ các giây có vật cản
+  raw: {
+    '2026-12-20': ['23:40:37,29.6,,300.0,1,1', '23:40:38,24.7,,300.0,1,0', '23:40:39,17.7,,300.0,1,0', '23:40:40,10.7,,300.0,1,0',
+      '23:40:41,10.0,,300.0,1,0', '23:41:00,,28.0,300.0,1,1', '23:41:30,,,20.0,1,1', '23:41:31,,,20.0,1,0',
+      '23:41:40,20.0,,20.0,1,1', '23:41:41,20.0,20.0,20.0,1,0', '23:42:50,15.0,,300.0,1,1', '23:42:51,15.0,,300.0,1,0',
+      '23:47:30,,20.0,300.0,1,1', '23:47:31,,20.0,300.0,1,0', '23:56:40,20.0,,300.0,1,1', '23:56:41,20.0,,300.0,1,0'],
+    '2026-12-21': ['00:00:50,,,25.0,1,1', '00:00:51,,,25.0,1,0', '00:21:40,10.0,,300.0,1,1', '00:21:41,10.0,,300.0,1,0']
+  }
+} : null;
+
+// ---------- Tiện ích ----------
 const $ = id => document.getElementById(id);
-let status = null;
-let dayStats = [];
+const state = { status: null, days: [], day: '', stats: [], follow: true, sel: -1, rows: [], showAll: false, busy: false, lastRefresh: 0 };
+const WEEKDAYS = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
 
-function showError(msg) { const e = $('error'); e.textContent = msg; e.style.display = msg ? 'block' : 'none'; }
+function nowSec() { return DEMO ? DEMO_DATA.status.updated_epoch + 150 : Date.now() / 1000; }
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const k in (attrs || {})) {
+    if (attrs[k] === null || attrs[k] === undefined || attrs[k] === false) continue;
+    if (k === 'text') e.textContent = attrs[k];
+    else if (k === 'class') e.className = attrs[k];
+    else e.setAttribute(k, attrs[k]);
+  }
+  for (const c of kids) if (c !== null && c !== undefined) e.append(c);
+  return e;
+}
+function setText(node, txt) { if (node.textContent !== txt) node.textContent = txt; }
+function num(v) { const n = Number(v); return isFinite(n) ? n : 0; }
+function fmtNum(v) { return Number(v).toLocaleString('vi-VN', { maximumFractionDigits: 2 }); }
+function fmtDay(d) { return d.split('-').reverse().join('/'); }
+function weekday(d) { const p = d.split('-').map(Number); return WEEKDAYS[new Date(p[0], p[1] - 1, p[2]).getDay()]; }
+function hhmm(s) { return String(s || '').slice(11, 16) || String(s || ''); }
+function toMin(s, day) {
+  const m = num(String(s).slice(11, 13)) * 60 + num(String(s).slice(14, 16));
+  return (day && String(s).slice(0, 10) > day) ? m + 1440 : m;
+}
+function fmtMin(m) { m = ((m % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
+function fmtAge(min) {
+  if (min < 1) return 'vừa xong';
+  if (min < 60) return min + ' phút';
+  if (min < 1440) return Math.round(min / 60) + ' giờ';
+  return Math.round(min / 1440) + ' ngày';
+}
+function fmtDuration(sec) {
+  const m = Math.round(sec / 60);
+  if (m < 60) return m + ' phút';
+  const h = Math.floor(m / 60), r = m % 60;
+  return h + ' giờ' + (r ? ' ' + r + ' phút' : '');
+}
+function threshold() { return state.status && state.status.threshold ? state.status.threshold : 30; }
+function fmtCm(v) { return (v === '' || v === null || v === undefined) ? '—' : fmtNum(v) + ' cm'; }
 
+// ---------- Lỗi dễ hiểu ----------
+class FriendlyError extends Error { constructor(kind, msg) { super(msg); this.kind = kind; } }
+function netError() {
+  return new FriendlyError('offline', navigator.onLine === false
+    ? 'Điện thoại/máy tính đang mất mạng. Kiểm tra WiFi hoặc 4G rồi bấm “Thử lại”.'
+    : 'Không kết nối được tới GitHub. Kiểm tra mạng rồi bấm “Thử lại”.');
+}
+function limitError(r) {
+  let wait = '';
+  const reset = Number(r.headers && r.headers.get('x-ratelimit-reset'));
+  if (reset) wait = ' Có thể thử lại sau khoảng ' + Math.max(1, Math.ceil((reset * 1000 - Date.now()) / 60000)) + ' phút.';
+  return new FriendlyError('limit', 'GitHub đang tạm giới hạn số lượt xem (tối đa 60 lượt mỗi giờ cho mỗi mạng).' + wait);
+}
+const notices = {};
+function setNotice(key, msg, kind, retry) {
+  const box = $('notices');
+  if (notices[key]) { notices[key].remove(); delete notices[key]; }
+  if (!msg) return;
+  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  icon.setAttribute('width', '20'); icon.setAttribute('height', '20'); icon.setAttribute('viewBox', '0 0 24 24');
+  icon.setAttribute('aria-hidden', 'true');
+  icon.innerHTML = '<circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v6M12 16.5v.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>';
+  const n = el('div', { class: 'notice ' + (kind || 'err') }, icon, el('div', { class: 'grow', text: msg }));
+  if (retry) {
+    const b = el('button', { type: 'button', text: 'Thử lại' });
+    b.addEventListener('click', () => { setNotice(key, ''); retry(); });
+    n.append(b);
+  }
+  notices[key] = n; box.append(n);
+}
+
+// ---------- Đọc dữ liệu từ GitHub ----------
+const apiCache = new Map();
 async function api(path) {
-  const r = await fetch(API + path + '?ref=' + CONFIG.branch, { headers: { Accept: 'application/vnd.github+json' } });
-  if (r.status === 404) return null;
-  if (r.status === 403 || r.status === 429) throw new Error('GitHub đang giới hạn số lần truy cập (60 lần/giờ cho mỗi mạng). Vui lòng thử lại sau ít phút.');
-  if (!r.ok) throw new Error('GitHub trả về lỗi ' + r.status);
-  return r.json();
+  let hit = apiCache.get(path);
+  if (!hit) { try { hit = JSON.parse(sessionStorage.getItem('gh:' + CONFIG.repo + ':' + path) || 'null'); } catch (e) { hit = null; } }
+  if (hit && Date.now() - hit.t < API_TTL) return hit.data;
+  let r;
+  try { r = await fetch(API + path + '?ref=' + CONFIG.branch, { headers: { Accept: 'application/vnd.github+json' } }); }
+  catch (e) { throw netError(); }
+  let data;
+  if (r.status === 404) data = null;
+  else if (r.status === 403 || r.status === 429) throw limitError(r);
+  else if (!r.ok) throw new FriendlyError('http', 'GitHub đang gặp lỗi (mã ' + r.status + '). Vui lòng thử lại sau ít phút.');
+  else data = await r.json();
+  hit = { t: Date.now(), data };
+  apiCache.set(path, hit);
+  try { sessionStorage.setItem('gh:' + CONFIG.repo + ':' + path, JSON.stringify(hit)); } catch (e) { /* bỏ qua */ }
+  return data;
 }
 
 async function fetchText(url) {
-  const r = await fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' });
-  return r.ok ? r.text() : null;
+  let r;
+  try { r = await fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' }); }
+  catch (e) { throw netError(); }
+  if (r.status === 404) return null;
+  if (r.status === 403 || r.status === 429) throw limitError(r);
+  if (!r.ok) throw new FriendlyError('http', 'GitHub đang gặp lỗi (mã ' + r.status + '). Vui lòng thử lại sau ít phút.');
+  return r.text();
 }
 
 function parseCsv(text) {
@@ -140,95 +570,460 @@ function summarize(stats) {
            max: totals.length ? Math.max(...totals) : 0 };
 }
 
-// ---------- Tình trạng gậy ----------
-async function loadStatus() {
-  const text = await fetchText(RAW + 'status.json');
-  const box = $('online');
-  if (!text) { box.className = 'status none'; box.textContent = 'Gậy chưa gửi dữ liệu lên GitHub'; return; }
-  try { status = JSON.parse(text); } catch (e) { return; }
-  const ageMin = Math.round((Date.now() / 1000 - status.updated_epoch) / 60);
-  if (ageMin <= 12) { box.className = 'status online'; box.textContent = 'Gậy đang hoạt động và gửi dữ liệu'; }
-  else { box.className = 'status stale'; box.textContent = 'Chưa có dữ liệu mới từ ' + fmtAge(ageMin) + ' trước'; }
-  $('updated').textContent = status.updated;
-  $('lastTotal').textContent = status.window.total + ' lần';
-  $('lastSensors').textContent = status.window.s.join(' / ');
-  $('lastMin').textContent = status.window.min == null ? '—' : status.window.min + ' cm';
-}
-
-function fmtAge(min) {
-  if (min < 60) return min + ' phút';
-  if (min < 1440) return Math.round(min / 60) + ' giờ';
-  return Math.round(min / 1440) + ' ngày';
-}
-
-// ---------- Theo ngày ----------
 async function listDays() {
+  if (DEMO) return Object.keys(DEMO_DATA.days).sort().reverse();
   const items = await api('data');
   return (items || []).filter(i => i.type === 'dir' && /^\d{4}-\d{2}-\d{2}$/.test(i.name))
                       .map(i => i.name).sort().reverse();
 }
-
-async function loadDays() {
-  try {
-    const days = await listDays();
-    const sel = $('day');
-    if (!days.length) { sel.innerHTML = '<option value="">Chưa có ngày nào</option>'; return; }
-    sel.innerHTML = days.map(d => '<option value="' + d + '">' + d.split('-').reverse().join('/') + '</option>').join('');
-    loadDay(days[0]);
-  } catch (e) { showError(e.message); }
+async function getDayCsv(day) {
+  return DEMO ? DEMO_DATA.days[day] || null : fetchText(RAW + 'data/' + day + '/thongke.csv');
 }
 
-async function loadDay(day) {
+// ---------- Tình trạng gậy ----------
+function setPill(kind, text) {
+  $('stPill').className = 'pill ' + kind;
+  setText($('stPillText'), text);
+}
+function renderNoStatus(kind, msg) {
+  setPill(kind === 'error' ? 'off' : '', kind === 'error' ? 'Không kiểm tra được' : 'Chưa có dữ liệu');
+  const help = $('stHelp'); help.textContent = '';
+  $('stHero').hidden = true;
+  if (kind === 'error') {
+    setText($('stHeadline'), 'Không đọc được tình trạng gậy.');
+    setText($('stDetail'), msg || '');
+    return;
+  }
+  setText($('stHeadline'), 'Gậy chưa gửi dữ liệu nào lên trang.');
+  setText($('stDetail'), 'Hãy thử các bước sau:');
+  help.append(el('ol', { class: 'steps' },
+    el('li', { text: 'Bật gậy và kiểm tra gậy còn pin.' }),
+    el('li', { text: 'Kiểm tra WiFi mà gậy kết nối có Internet (WiFi nhà hoặc điểm phát từ điện thoại).' }),
+    el('li', { text: 'Đợi khoảng 5–10 phút rồi tải lại trang.' })));
+  help.append(el('p', { class: 'hint' }, 'Muốn xem trước trang sẽ trông thế nào? ', el('a', { href: '?demo=1', text: 'Xem bản minh họa' })));
+}
+
+function renderStatus() {
+  const st = state.status;
+  const w = st.window || {};
+  $('stHero').hidden = false;
+  $('stHelp').textContent = '';
+  const age = (nowSec() - num(st.updated_epoch)) / 60;
+  const ageMin = Math.max(0, Math.round(age));
+  const when = hhmm(st.updated) + ' ngày ' + fmtDay(String(st.updated).slice(0, 10));
+  if (age <= ONLINE_MIN) {
+    setPill('ok', 'Gậy đang hoạt động');
+    setText($('stHeadline'), 'Gậy đang bật và gửi dữ liệu bình thường.');
+    setText($('stDetail'), 'Cập nhật lần cuối lúc ' + when + ' (' + (ageMin < 1 ? 'vừa xong' : fmtAge(ageMin) + ' trước') + ').');
+  } else {
+    setPill('stale', 'Tạm ngưng gửi dữ liệu');
+    setText($('stHeadline'), 'Chưa có dữ liệu mới từ ' + fmtAge(ageMin) + ' trước.');
+    setText($('stDetail'), 'Lần cuối lúc ' + when + '. Có thể gậy đã tắt, hết pin hoặc mất WiFi.');
+  }
+  setText($('stNowLabel'), '5 phút gần nhất' + (w.start ? ' (' + hhmm(w.start) + '–' + hhmm(w.end) + ')' : ''));
+  const now = $('stNow'); now.textContent = '';
+  now.append(String(num(w.total)), el('small', { text: 'lần' }));
+  const s = w.s || [];
+  const meta = $('stMeta'); meta.textContent = '';
+  const item = (label, val) => meta.append(el('li', null, label + ' ', el('b', { text: val })));
+  item('Siêu âm #1:', String(num(s[0])));
+  item('Siêu âm #2:', String(num(s[1])));
+  item('Quang:', String(num(s[2])));
+  item('Gần nhất:', w.min === null || w.min === undefined ? 'không thấy vật cản' : fmtCm(w.min));
+  if (st.uptime_s !== undefined) item('Từ lúc bật gậy (' + fmtDuration(num(st.uptime_s)) + '):', num(st.events_since_boot) + ' lần');
+  document.querySelectorAll('.thr').forEach(n => setText(n, String(threshold())));
+}
+
+async function loadStatus() {
+  try {
+    const text = DEMO ? JSON.stringify(DEMO_DATA.status) : await fetchText(RAW + 'status.json');
+    if (!text) { state.status = null; renderNoStatus('none'); return; }
+    let st;
+    try { st = JSON.parse(text); } catch (e) { throw new FriendlyError('format', 'Tệp tình trạng của gậy bị lỗi định dạng. Đợi lần gửi tiếp theo (khoảng 5 phút).'); }
+    state.status = st;
+    renderStatus();
+    setNotice('status', '');
+    mergeStatusDay();
+  } catch (e) {
+    if (!state.status) renderNoStatus('error', e.message);
+    else setNotice('status', 'Không cập nhật được tình trạng gậy. ' + e.message, 'info', loadStatus);
+  }
+}
+
+// ---------- Danh sách ngày ----------
+function statusDay() {
+  const st = state.status;
+  const d = st && st.window && st.window.start ? String(st.window.start).slice(0, 10) : '';
+  return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '';
+}
+function mergeStatusDay() {
+  // Ngày mới (vd. qua nửa đêm) có trong status.json nhưng chưa có trong danh sách -> thêm mà không cần gọi API
+  const d = statusDay();
+  if (!d || !state.daysLoaded || state.days.includes(d) || (state.days[0] && d < state.days[0])) return;
+  state.days.unshift(d);
+  renderDayOptions();
+  if (state.follow) selectDay(d, true);
+}
+function renderDayOptions() {
+  const sel = $('day');
+  sel.textContent = '';
+  if (!state.days.length) { sel.append(el('option', { value: '', text: 'Chưa có ngày nào' })); sel.disabled = true; return; }
+  const short = d => { const w = weekday(d); return w === 'Chủ nhật' ? 'CN' : 'T' + (['Hai', 'Ba', 'Tư', 'Năm', 'Sáu', 'Bảy'].indexOf(w.slice(4)) + 2); };
+  state.days.forEach((d, i) => sel.append(el('option', { value: d, text: short(d) + ', ' + fmtDay(d) + (i === 0 ? ' (mới nhất)' : '') })));
+  sel.disabled = false;
+  sel.value = state.day;
+  updateDayNav();
+}
+function updateDayNav() {
+  const i = state.days.indexOf(state.day);
+  $('prevDay').disabled = i < 0 || i >= state.days.length - 1;
+  $('nextDay').disabled = i <= 0;
+  $('btnDay').disabled = state.busy || !state.day;
+  $('btnAll').disabled = state.busy || !state.days.length;
+}
+async function loadDays() {
+  let days = [], err = null;
+  try { days = await listDays(); } catch (e) { err = e; }
+  state.days = days;
+  state.daysLoaded = true;
+  if (err) {
+    const d = statusDay();
+    if (d) state.days = [d];
+    setNotice('days', 'Không lấy được danh sách các ngày. ' + err.message +
+      (d ? ' Đang hiển thị ngày gần nhất.' : ''), err.kind === 'limit' ? 'info' : 'err', loadDays);
+  } else setNotice('days', '');
+  mergeStatusDay();
+  renderDayOptions();
+  if (!state.days.length) { renderDayEmpty(err ? 'error' : 'none'); return; }
+  selectDay(state.days.includes(state.day) ? state.day : state.days[0], true);
+}
+function selectDay(day, auto) {
+  if (!auto) state.follow = day === state.days[0];
+  const changed = day !== state.day;
+  state.day = day;
+  $('day').value = day;
+  setText($('dayTitle'), weekday(day) + ', ' + fmtDay(day));
+  updateDayNav();
+  if (changed || !state.stats.length) { state.stats = []; state.sel = -1; state.showAll = false; }
+  loadDay(day, !changed && state.stats.length > 0);
+}
+
+// ---------- Thống kê theo ngày ----------
+async function loadDay(day, quiet) {
   if (!day) return;
-  dayStats = parseCsv(await fetchText(RAW + 'data/' + day + '/thongke.csv')).slice(1);
-  const s = summarize(dayStats);
-  $('kSum').textContent = s.sum;
-  $('kCount').textContent = s.count;
-  $('kAvg').textContent = s.avg;
-  $('kMax').textContent = s.max;
-  const body = $('tbody');
-  if (!dayStats.length) { body.innerHTML = '<tr><td colspan="7" class="muted">Chưa có dữ liệu</td></tr>'; return; }
-  body.innerHTML = dayStats.slice().reverse().map(r => {
-    const n = Number(r[2]) || 0;
-    const w = s.max ? Math.round(n / s.max * 100) : 0;
-    return '<tr><td>' + (r[0].split(' ')[1] || r[0]) + '</td><td><b>' + n + '</b></td>' +
-      '<td class="barcell"><div class="bar" style="width:' + w + '%"></div></td>' +
-      '<td>' + r[3] + '</td><td>' + r[4] + '</td><td>' + r[5] + '</td><td>' + (r[6] || '—') + '</td></tr>';
-  }).join('');
+  const sec = $('daySec');
+  sec.setAttribute('aria-busy', 'true');
+  sec.classList.add('loading');
+  if (!quiet) showDaySkeleton();
+  try {
+    const text = await getDayCsv(day);
+    if (state.day !== day) return;
+    state.stats = parseCsv(text).slice(1).filter(r => r.length >= 3 && /^\d{4}-/.test(r[0]));
+    setNotice('day', '');
+    renderDay();
+  } catch (e) {
+    if (state.day !== day) return;
+    if (!quiet) { state.stats = []; renderDayEmpty('error', e.message); }
+    setNotice('day', 'Không tải được số liệu ngày ' + fmtDay(day) + '. ' + e.message, e.kind === 'limit' ? 'info' : 'err', () => loadDay(state.day));
+  } finally {
+    if (state.day === day) { sec.removeAttribute('aria-busy'); sec.classList.remove('loading'); }
+    state.lastRefresh = Date.now();
+  }
+}
+
+function showDaySkeleton() {
+  ['kSum', 'kCount', 'kAvg', 'kMax'].forEach(id => { const n = $(id); n.textContent = ''; n.append(el('span', { class: 'sk mid' })); });
+  ['kSumNote', 'kCountNote', 'kMaxNote', 'chartSummary', 'minDay'].forEach(id => setText($(id), ''));
+  $('chart').textContent = ''; $('chart').append(el('span', { class: 'sk chart' }));
+  $('chartEmpty').textContent = '';
+  $('chartWrap').hidden = false; $('chartLegend').hidden = false;
+  hideTip();
+}
+
+function setKpi(id, val, note, noteId) {
+  setText($(id), String(val));
+  if (noteId) setText($(noteId), note || '');
+}
+
+function emptyBox(title, text, withDemo) {
+  const ic = el('div', { class: 'ic', 'aria-hidden': 'true', text: '–' });
+  const box = el('div', { class: 'empty' }, ic, el('h3', { text: title }), el('p', { text: text }));
+  if (withDemo && !DEMO) box.append(el('p', null, el('a', { href: '?demo=1', text: 'Xem bản minh họa' })));
+  return box;
+}
+
+function renderDayEmpty(kind, msg) {
+  if (!state.day) setText($('dayTitle'), kind === 'error' ? 'Không tải được dữ liệu' : 'Chưa có dữ liệu');
+  ['kSum', 'kCount', 'kAvg', 'kMax'].forEach(id => setText($(id), '—'));
+  ['kSumNote', 'kCountNote', 'kMaxNote', 'chartSummary', 'minDay'].forEach(id => setText($(id), ''));
+  $('chartWrap').hidden = true; $('chartLegend').hidden = true;
+  const ce = $('chartEmpty'); ce.textContent = '';
+  if (kind === 'error') ce.append(emptyBox('Chưa tải được số liệu', msg || 'Kiểm tra mạng rồi bấm “Thử lại” ở đầu trang.', false));
+  else if (!state.day) ce.append(emptyBox('Chưa có ngày nào có dữ liệu',
+    'Khi gậy được bật và có WiFi, cứ 5 phút gậy sẽ gửi số liệu lên đây. Hãy kiểm tra WiFi của gậy rồi quay lại sau.', true));
+  else ce.append(emptyBox('Ngày này chưa có số liệu',
+    'Gậy chưa gửi khoảng 5 phút nào trong ngày này. Nếu gậy đang bật, hãy kiểm tra WiFi của gậy và đợi vài phút.', false));
+  const ul = $('sensors'); ul.textContent = '';
+  ul.append(el('li', { class: 'muted', text: 'Chưa có số liệu.' }));
+  $('sensorNote').hidden = true;
+  const tb = $('tbody'); tb.textContent = '';
+  tb.append(el('tr', null, el('td', { colspan: '6', class: 'muted', style: 'text-align:center;white-space:normal', text: 'Chưa có dữ liệu.' })));
+  $('moreWrap').hidden = true;
+  updateDayNav();
+}
+
+function renderDay() {
+  const stats = state.stats;
+  if (!stats.length) { renderDayEmpty('none'); return; }
+  const s = summarize(stats);
+  const sorted = stats.slice().sort((a, b) => a[0] < b[0] ? -1 : 1);
+  const peak = sorted.find(r => num(r[2]) === s.max);
+  const minutes = s.count * 5;
+  setKpi('kSum', fmtNum(s.sum), s.sum ? 'lần gặp vật cản' : 'chưa gặp vật cản nào', 'kSumNote');
+  setKpi('kCount', s.count, '≈ ' + (minutes >= 60 ? fmtDuration(minutes * 60) : minutes + ' phút') + ' gậy bật', 'kCountNote');
+  setKpi('kAvg', fmtNum(s.avg));
+  setKpi('kMax', s.max, s.max && peak ? 'lúc ' + hhmm(peak[0]) + '–' + hhmm(peak[1]) : '', 'kMaxNote');
+
+  // Tóm tắt bằng chữ (thay thế cho biểu đồ)
+  const active = stats.filter(r => num(r[2]) > 0).length;
+  let sum = 'Từ ' + hhmm(sorted[0][0]) + ' đến ' + hhmm(sorted[sorted.length - 1][1]) + ': ' + fmtNum(s.sum) + ' lần trong ' + s.count + ' khoảng 5 phút';
+  sum += s.max ? '; nhiều nhất ' + s.max + ' lần lúc ' + hhmm(peak[0]) + '–' + hhmm(peak[1]) + '; ' + active + ' khoảng có gặp vật cản.' : '; không gặp vật cản nào.';
+  setText($('chartSummary'), sum);
+  $('chartEmpty').textContent = '';
+  $('chartWrap').hidden = false; $('chartLegend').hidden = false;
+  renderChart();
+  renderSensors(stats);
+  renderTable();
+  updateDayNav();
+}
+
+function renderSensors(stats) {
+  const names = [['Siêu âm #1', 'HC-SR04 · đo bằng sóng âm'], ['Siêu âm #2', 'HC-SR04 · đo bằng sóng âm'], ['Quang', 'GY-53 · đo bằng tia laser']];
+  const tot = [0, 0, 0];
+  stats.forEach(r => { tot[0] += num(r[3]); tot[1] += num(r[4]); tot[2] += num(r[5]); });
+  const max = Math.max(1, ...tot);
+  const ul = $('sensors'); ul.textContent = '';
+  names.forEach((n, i) => {
+    const pct = Math.round(tot[i] / max * 100);
+    const meter = el('div', { class: 'meter', role: 'presentation' }, el('span', { style: 'width:' + pct + '%' }));
+    ul.append(el('li', null,
+      el('div', { class: 'row1' }, el('div', null, el('div', { class: 'name', text: n[0] }), el('div', { class: 'desc', text: n[1] })),
+        el('div', { class: 'num', text: tot[i] + ' lần' })), meter));
+  });
+  $('sensorNote').hidden = false;
+  const mins = stats.filter(r => r[6] !== undefined && r[6] !== '' && isFinite(Number(r[6])));
+  if (mins.length) {
+    const best = mins.reduce((a, b) => Number(b[6]) < Number(a[6]) ? b : a);
+    const v = Number(best[6]);
+    setText($('minDay'), v < threshold()
+      ? 'Vật cản gần nhất trong ngày: ' + fmtCm(v) + ' (lúc ' + hhmm(best[0]) + '–' + hhmm(best[1]) + ').'
+      : 'Trong ngày không có vật cản nào gần hơn ' + threshold() + ' cm.');
+  } else setText($('minDay'), '');
+}
+
+function renderTable() {
+  const hide = $('hideZero').checked;
+  const rows = state.stats.slice().sort((a, b) => a[0] < b[0] ? 1 : -1).filter(r => !hide || num(r[2]) > 0);
+  const LIMIT = 24;
+  const show = state.showAll ? rows : rows.slice(0, LIMIT);
+  const tb = $('tbody'); tb.textContent = '';
+  if (!rows.length) {
+    tb.append(el('tr', null, el('td', { colspan: '6', class: 'muted', style: 'text-align:center;white-space:normal', text: 'Không có khoảng nào gặp vật cản trong ngày này.' })));
+  }
+  const thr = threshold();
+  show.forEach(r => {
+    const n = num(r[2]);
+    const far = r[6] === undefined || r[6] === '' || Number(r[6]) >= thr;
+    tb.append(el('tr', { class: n ? null : 'z' },
+      el('td', null, hhmm(r[0]), el('span', { class: 'end', text: '–' + hhmm(r[1]) })),
+      el('td', { class: 'total', text: String(n) }),
+      el('td', { text: String(num(r[3])) }), el('td', { text: String(num(r[4])) }), el('td', { text: String(num(r[5])) }),
+      el('td', null, el('span', { class: far ? 'cm-far' : null, text: (r[6] === undefined || r[6] === '') ? '—' : fmtNum(r[6]) }))));
+  });
+  setText($('tblCaption'), 'Chi tiết từng khoảng 5 phút ngày ' + fmtDay(state.day) + ', mới nhất ở trên cùng');
+  const rest = rows.length - show.length;
+  $('moreWrap').hidden = rest <= 0;
+  if (rest > 0) setText($('btnMore'), 'Xem thêm ' + rest + ' khoảng');
+}
+
+// ---------- Biểu đồ cột (SVG tự vẽ) ----------
+const SVGNS = 'http://www.w3.org/2000/svg';
+function sv(tag, attrs, parent) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.append(e);
+  return e;
+}
+function niceStep(max) {
+  if (max <= 4) return 1;
+  const raw = max / 4, p = Math.pow(10, Math.floor(Math.log10(raw)));
+  for (const m of [1, 2, 5, 10]) if (raw <= m * p) return m * p;
+  return 10 * p;
+}
+let chartGeo = null;
+function renderChart() {
+  const box = $('chart'); box.textContent = '';
+  const day = state.day;
+  const rows = state.stats.slice().sort((a, b) => a[0] < b[0] ? -1 : 1);
+  state.rows = rows;
+  if (!rows.length) { chartGeo = null; return; }
+  const W = Math.max(300, Math.round(box.clientWidth || $('chartWrap').clientWidth || 640));
+  const H = W < 500 ? 220 : 260;
+  const m = { t: 26, r: 14, b: 30, l: 34 };
+  const pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const starts = rows.map(r => toMin(r[0], day));
+  let lo = Math.min(...starts), hi = Math.max(...starts) + 5;
+  const maxTicks = W < 500 ? 4 : 8;
+  const step = [5, 10, 15, 30, 60, 120, 180, 240, 360].find(st => (Math.ceil(hi / st) - Math.floor(lo / st)) <= maxTicks) || 360;
+  lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+  if (hi <= lo) hi = lo + step;
+  const x = mm => m.l + (mm - lo) / (hi - lo) * pw;
+  const vals = rows.map(r => num(r[2]));
+  const vmax = Math.max(0, ...vals);
+  const ys = niceStep(vmax), yMax = Math.max(ys, Math.ceil(vmax / ys) * ys);
+  const y = v => m.t + ph - v / yMax * ph;
+  const svg = sv('svg', { viewBox: '0 0 ' + W + ' ' + H, width: W, height: H, 'aria-hidden': 'true', focusable: 'false' });
+  const gGrid = sv('g', {}, svg);
+  for (let v = 0; v <= yMax + 1e-9; v += ys) {
+    sv('line', { class: v === 0 ? 'base-l' : 'grid-l', x1: m.l, x2: W - m.r, y1: Math.round(y(v)) + .5, y2: Math.round(y(v)) + .5 }, gGrid);
+    sv('text', { class: 'tick', x: m.l - 8, y: y(v) + 4, 'text-anchor': 'end' }, gGrid).textContent = fmtNum(v);
+  }
+  for (let t = lo; t <= hi; t += step) {
+    sv('line', { class: 'base-l', x1: Math.round(x(t)) + .5, x2: Math.round(x(t)) + .5, y1: m.t + ph, y2: m.t + ph + 4 }, gGrid);
+    const anchor = t === lo ? 'start' : t === hi ? 'end' : 'middle';
+    sv('text', { class: 'tick', x: x(t), y: H - 8, 'text-anchor': anchor }, gGrid).textContent = fmtMin(t);
+  }
+  const band = sv('rect', { class: 'band', x: 0, y: m.t, width: 0, height: ph, visibility: 'hidden' }, svg);
+  const slot = 5 / (hi - lo) * pw;
+  const bw = Math.max(1, Math.min(24, slot - 2));
+  const bars = [];
+  const g = sv('g', {}, svg);
+  rows.forEach((r, i) => {
+    const cx = x(starts[i] + 2.5), v = vals[i], x0 = cx - bw / 2, x1 = cx + bw / 2, yb = y(0);
+    if (v > 0) {
+      const yt = y(v), rad = Math.min(4, bw / 2, yb - yt);
+      bars[i] = sv('path', { class: 'bar', d: 'M' + x0 + ',' + yb + 'V' + (yt + rad) + 'Q' + x0 + ',' + yt + ' ' + (x0 + rad) + ',' + yt +
+        'H' + (x1 - rad) + 'Q' + x1 + ',' + yt + ' ' + x1 + ',' + (yt + rad) + 'V' + yb + 'Z' }, g);
+    } else bars[i] = sv('rect', { class: 'zero', x: x0, y: yb - 3, width: bw, height: 3 }, g);
+  });
+  // Đường trung bình (nét đứt) + nhãn
+  const s = summarize(rows);
+  let avgY = null;
+  const showAvg = s.count > 1 && s.avg > 0;
+  if (showAvg) {
+    avgY = y(s.avg);
+    sv('line', { class: 'ref', x1: m.l, x2: W - m.r, y1: avgY, y2: avgY }, svg);
+  }
+  // Tên + số của đường trung bình nằm ở chú thích (không đè lên cột)
+  $('avgLegend').hidden = !showAvg;
+  setText($('avgLegendText'), 'Trung bình: ' + fmtNum(s.avg) + ' lần / 5 phút');
+  // Nhãn giá trị cho cột cao nhất (chỉ 1 nhãn)
+  if (vmax > 0) {
+    const i = vals.indexOf(vmax), px = x(starts[i] + 2.5), py = y(vmax) - 6;
+    const tx = Math.min(Math.max(px, m.l + 18), W - m.r - 18);
+    sv('text', { class: 'lbl', x: tx, y: py, 'text-anchor': 'middle' }, svg).textContent = vmax + ' lần';
+  }
+  const hit = sv('rect', { x: m.l, y: 0, width: pw, height: H, fill: 'transparent' }, svg);
+  box.append(svg);
+  chartGeo = { W, H, m, pw, lo, hi, starts, bars, band, slot, x, y, vals };
+
+  const pick = e => {
+    const rc = svg.getBoundingClientRect();
+    const px = (e.clientX - rc.left) * (W / (rc.width || W));
+    const mm = lo + (px - m.l) / pw * (hi - lo);
+    let best = 0, bd = Infinity;
+    starts.forEach((st, i) => { const d = Math.abs(st + 2.5 - mm); if (d < bd) { bd = d; best = i; } });
+    selectBar(best, false);
+  };
+  hit.addEventListener('pointermove', pick);
+  hit.addEventListener('pointerdown', pick);
+  hit.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hideTip(); });
+  if (state.sel >= rows.length) state.sel = -1;
+}
+
+function selectBar(i, announce) {
+  const G = chartGeo; if (!G) return;
+  const r = state.rows[i]; if (!r) return;
+  if (state.sel >= 0 && G.bars[state.sel]) G.bars[state.sel].classList.remove('sel');
+  state.sel = i;
+  G.bars[i].classList.add('sel');
+  const cx = G.x(G.starts[i] + 2.5), bwBand = Math.max(G.slot, 8);
+  G.band.setAttribute('x', cx - bwBand / 2); G.band.setAttribute('width', bwBand); G.band.setAttribute('visibility', 'visible');
+  const n = num(r[2]);
+  const tip = $('tip'); tip.textContent = '';
+  tip.append(el('div', { class: 'v', text: n + ' lần' }), el('div', { class: 't', text: hhmm(r[0]) + '–' + hhmm(r[1]) }),
+    el('div', { text: 'Siêu âm #1: ' + num(r[3]) + ' · Siêu âm #2: ' + num(r[4]) }),
+    el('div', { text: 'Quang: ' + num(r[5]) + ' · Gần nhất: ' + fmtCm(r[6]) }));
+  tip.hidden = false;
+  const wrap = $('chartWrap'), ww = wrap.clientWidth || G.W, scale = ww / G.W;
+  const tw = tip.offsetWidth || 180;
+  let left = cx * scale + 12;
+  if (left + tw > ww) left = cx * scale - tw - 12;
+  tip.style.left = Math.max(0, left) + 'px';
+  tip.style.top = '4px';
+  if (announce) setText($('chartLive'), hhmm(r[0]) + ' đến ' + hhmm(r[1]) + ': ' + n + ' lần. Siêu âm 1: ' + num(r[3]) +
+    ', siêu âm 2: ' + num(r[4]) + ', quang: ' + num(r[5]) + '. Gần nhất: ' + fmtCm(r[6]) + '.');
+}
+function hideTip() {
+  $('tip').hidden = true;
+  const G = chartGeo;
+  if (G) { G.band.setAttribute('visibility', 'hidden'); if (state.sel >= 0 && G.bars[state.sel]) G.bars[state.sel].classList.remove('sel'); }
+  state.sel = -1;
 }
 
 // ---------- Tải Excel ----------
 const STATS_HEAD = ['Bắt đầu', 'Kết thúc', 'Tổng số lần phát hiện', 'Siêu âm #1', 'Siêu âm #2', 'Quang GY-53', 'Khoảng cách nhỏ nhất (cm)'];
 const STATS_WIDTHS = [22, 22, 22, 12, 12, 14, 26];
+const TITLE = 'THỐNG KÊ GẬY HỖ TRỢ NGƯỜI KHIẾM THỊ' + (DEMO ? ' (DỮ LIỆU MINH HỌA)' : '');
+
+function progress(done, total, text) {
+  $('dlProg').hidden = false;
+  $('dlBar').max = Math.max(1, total); $('dlBar').value = done;
+  setText($('dlText'), text);
+}
+function setBusy(b) {
+  state.busy = b;
+  updateDayNav();
+}
 
 async function downloadDay() {
-  const day = $('day').value;
-  if (!day) return;
-  const btn = $('btnDay');
-  btn.disabled = true;
+  const day = state.day;
+  if (!day || state.busy) return;
+  setBusy(true);
+  const label = $('btnDayText');
+  label.textContent = 'Đang chuẩn bị…';
   try {
-    showError('');
-    btn.textContent = 'Đang lấy danh sách file…';
-    const files = ((await api('data/' + day)) || [])
-      .filter(f => /^\d{6}\.csv$/.test(f.name)).sort((a, b) => a.name < b.name ? -1 : 1);
-    let done = 0;
-    const parts = await mapLimit(files, 6, async f => {
-      const rows = parseCsv(await fetchText(f.download_url)).slice(1);
-      btn.textContent = 'Đang tải dữ liệu ' + (++done) + '/' + files.length + '…';
-      return rows;
-    });
-    const data = [].concat(...parts);
+    progress(0, 1, 'Đang lấy danh sách tệp dữ liệu của ngày ' + fmtDay(day) + '…');
+    let data;
+    if (DEMO) {
+      data = (DEMO_DATA.raw[day] || []).map(l => (day + ' ' + l).split(','));
+    } else {
+      const files = ((await api('data/' + day)) || [])
+        .filter(f => /^\d{6}\.csv$/.test(f.name)).sort((a, b) => a.name < b.name ? -1 : 1);
+      let done = 0;
+      progress(0, files.length, 'Đang tải dữ liệu 0/' + files.length + ' tệp…');
+      const parts = await mapLimit(files, 6, async f => {
+        const rows = parseCsv(await fetchText(f.download_url)).slice(1);
+        done++;
+        progress(done, files.length, 'Đang tải dữ liệu ' + done + '/' + files.length + ' tệp…');
+        label.textContent = 'Đang tải ' + done + '/' + files.length + '…';
+        return rows;
+      });
+      data = [].concat(...parts);
+    }
+    const dayStats = state.day === day ? state.stats : parseCsv(await getDayCsv(day)).slice(1);
     const s = summarize(dayStats);
     const summary = [
-      ['THỐNG KÊ GẬY HỖ TRỢ NGƯỜI KHIẾM THỊ', ''],
-      ['Ngày', day.split('-').reverse().join('/')],
-      ['Ngưỡng cảnh báo (cm)', status ? status.threshold : 30],
+      [TITLE, ''],
+      ['Ngày', fmtDay(day)],
+      ['Ngưỡng cảnh báo (cm)', state.status ? state.status.threshold : 30],
       ['Số khoảng 5 phút', s.count],
       ['Tổng số lần phát hiện vật cản', s.sum],
       ['Trung bình mỗi 5 phút', s.avg],
       ['Nhiều nhất trong 1 khoảng 5 phút', s.max],
       ['Số dòng dữ liệu khoảng cách', data.length],
-      ['Nguồn dữ liệu', 'github.com/' + CONFIG.owner + '/' + CONFIG.repo + ' (nhánh ' + CONFIG.branch + ')'],
+      ['Nguồn dữ liệu', DEMO ? 'Dữ liệu minh họa (không phải số liệu thật), chỉ gồm các giây có vật cản'
+        : 'github.com/' + CONFIG.owner + '/' + CONFIG.repo + ' (nhánh ' + CONFIG.branch + ')'],
     ];
     const blob = buildXlsx([
       { name: 'Tổng hợp', rows: summary, widths: [40, 40] },
@@ -236,33 +1031,48 @@ async function downloadDay() {
       { name: 'Dữ liệu khoảng cách', rows: [['Thời gian', 'Siêu âm #1 (cm)', 'Siêu âm #2 (cm)', 'Quang GY-53 (cm)', 'Có vật cản (1/0)', 'Lần phát hiện mới (1/0)'], ...data],
         widths: [22, 16, 16, 18, 16, 22] },
     ]);
-    saveBlob(blob, 'thong_ke_gay_' + day + '.xlsx');
-  } catch (e) { showError('Không tạo được file Excel: ' + e.message); }
-  btn.disabled = false;
-  btn.textContent = 'Tải Excel của ngày này';
+    const name = 'thong_ke_gay_' + day + (DEMO ? '_minh_hoa' : '') + '.xlsx';
+    saveBlob(blob, name);
+    progress(1, 1, 'Đã tạo xong “' + name + '”. Xem trong thư mục Tải về (Downloads).');
+  } catch (e) {
+    $('dlProg').hidden = true;
+    setText($('dlText'), '');
+    setNotice('dl', 'Không tạo được file Excel. ' + e.message, e.kind === 'limit' ? 'info' : 'err', downloadDay);
+  }
+  label.textContent = 'Tải Excel của ngày này';
+  setBusy(false);
 }
 
 async function downloadAll() {
-  const btn = $('btnAll');
-  btn.disabled = true;
+  if (state.busy) return;
+  setBusy(true);
+  const label = $('btnAllText');
+  label.textContent = 'Đang chuẩn bị…';
   try {
-    showError('');
-    btn.textContent = 'Đang lấy danh sách ngày…';
-    const days = (await listDays()).reverse();
+    progress(0, 1, 'Đang lấy danh sách ngày…');
+    let days;
+    try { days = await listDays(); }
+    catch (e) { if (!state.days.length) throw e; days = state.days.slice(); }
+    const sd = statusDay();
+    if (sd && !days.includes(sd) && (!days[0] || sd > days[0])) days.unshift(sd);
+    days = days.slice().reverse();
     let done = 0;
+    progress(0, days.length, 'Đang tải 0/' + days.length + ' ngày…');
     const perDay = await mapLimit(days, 6, async d => {
-      const rows = parseCsv(await fetchText(RAW + 'data/' + d + '/thongke.csv')).slice(1);
-      btn.textContent = 'Đang tải ' + (++done) + '/' + days.length + ' ngày…';
+      const rows = parseCsv(await getDayCsv(d)).slice(1);
+      done++;
+      progress(done, days.length, 'Đang tải ' + done + '/' + days.length + ' ngày…');
+      label.textContent = 'Đang tải ' + done + '/' + days.length + '…';
       return rows;
     });
     const all = [].concat(...perDay);
     const byDay = [['Ngày', 'Số khoảng 5 phút', 'Tổng số lần phát hiện', 'Trung bình / 5 phút', 'Nhiều nhất / 5 phút']];
-    days.forEach((d, i) => { const s = summarize(perDay[i]); byDay.push([d.split('-').reverse().join('/'), s.count, s.sum, s.avg, s.max]); });
+    days.forEach((d, i) => { const s = summarize(perDay[i]); byDay.push([fmtDay(d), s.count, s.sum, s.avg, s.max]); });
     const s = summarize(all);
     const summary = [
-      ['THỐNG KÊ GẬY HỖ TRỢ NGƯỜI KHIẾM THỊ', ''],
-      ['Từ ngày', days.length ? days[0].split('-').reverse().join('/') : ''],
-      ['Đến ngày', days.length ? days[days.length - 1].split('-').reverse().join('/') : ''],
+      [TITLE, ''],
+      ['Từ ngày', days.length ? fmtDay(days[0]) : ''],
+      ['Đến ngày', days.length ? fmtDay(days[days.length - 1]) : ''],
       ['Số ngày có dữ liệu', days.length],
       ['Số khoảng 5 phút', s.count],
       ['Tổng số lần phát hiện vật cản', s.sum],
@@ -274,10 +1084,16 @@ async function downloadAll() {
       { name: 'Theo ngày', rows: byDay, widths: [14, 18, 22, 20, 20] },
       { name: 'Thống kê 5 phút', rows: [STATS_HEAD, ...all], widths: STATS_WIDTHS },
     ]);
-    saveBlob(blob, 'thong_ke_gay_tat_ca.xlsx');
-  } catch (e) { showError('Không tạo được file Excel: ' + e.message); }
-  btn.disabled = false;
-  btn.textContent = 'Tải Excel thống kê tất cả các ngày';
+    const name = 'thong_ke_gay_tat_ca' + (DEMO ? '_minh_hoa' : '') + '.xlsx';
+    saveBlob(blob, name);
+    progress(1, 1, 'Đã tạo xong “' + name + '” (' + days.length + ' ngày). Xem trong thư mục Tải về (Downloads).');
+  } catch (e) {
+    $('dlProg').hidden = true;
+    setText($('dlText'), '');
+    setNotice('dl', 'Không tạo được file Excel. ' + e.message, e.kind === 'limit' ? 'info' : 'err', downloadAll);
+  }
+  label.textContent = 'Tải Excel tất cả các ngày';
+  setBusy(false);
 }
 
 // ---------- Tạo file .xlsx (zip không nén + XML) ----------
@@ -403,12 +1219,70 @@ function saveBlob(blob, name) {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
 }
 
+// ---------- Gắn sự kiện ----------
+$('day').addEventListener('change', e => { if (e.target.value) selectDay(e.target.value, false); });
+$('prevDay').addEventListener('click', () => { const i = state.days.indexOf(state.day); if (i < state.days.length - 1) selectDay(state.days[i + 1], false); });
+$('nextDay').addEventListener('click', () => { const i = state.days.indexOf(state.day); if (i > 0) selectDay(state.days[i - 1], false); });
+$('btnDay').addEventListener('click', downloadDay);
+$('btnAll').addEventListener('click', downloadAll);
+$('hideZero').addEventListener('change', () => { state.showAll = false; renderTable(); });
+$('btnMore').addEventListener('click', () => { state.showAll = true; renderTable(); });
+$('btnRefresh').addEventListener('click', refreshAll);
+const wrap = $('chartWrap');
+wrap.addEventListener('keydown', e => {
+  const n = state.rows.length; if (!n) return;
+  let i = state.sel;
+  if (e.key === 'ArrowRight') i = i < 0 ? 0 : Math.min(n - 1, i + 1);
+  else if (e.key === 'ArrowLeft') i = i < 0 ? n - 1 : Math.max(0, i - 1);
+  else if (e.key === 'Home') i = 0;
+  else if (e.key === 'End') i = n - 1;
+  else if (e.key === 'Escape') { hideTip(); return; }
+  else return;
+  e.preventDefault();
+  selectBar(i, true);
+});
+wrap.addEventListener('focus', () => { if (state.rows.length && state.sel < 0) selectBar(state.rows.length - 1, true); });
+wrap.addEventListener('blur', hideTip);
+document.addEventListener('pointerdown', e => { if (!wrap.contains(e.target)) { if (state.sel >= 0) hideTip(); } });
+let rsz = 0, lastW = 0;
+window.addEventListener('resize', () => {
+  clearTimeout(rsz);
+  rsz = setTimeout(() => { const w = $('chart').clientWidth; if (w !== lastW && state.stats.length) { lastW = w; hideTip(); renderChart(); } }, 150);
+});
+
+function refreshAll() {
+  loadStatus();
+  if (state.day) loadDay(state.day, true);
+}
+
 // ---------- Khởi động ----------
-$('source').textContent = 'Nguồn dữ liệu: github.com/' + CONFIG.owner + '/' + CONFIG.repo + ' (nhánh ' + CONFIG.branch + ')';
-loadStatus();
-loadDays();
-setInterval(loadStatus, 60000);
-setInterval(() => { const d = $('day').value; if (d) loadDay(d); }, 120000);
+(function start() {
+  if (DEMO) {
+    $('demoBar').hidden = false;
+    document.title = '[Minh họa] ' + document.title;
+    $('stTitle').textContent = 'Tình trạng gậy (minh họa)';
+    $('source').textContent = 'Nguồn: dữ liệu minh họa có sẵn trong trang (không phải số liệu thật).';
+  } else if (!CONFIG.owner) {
+    $('source').textContent = '';
+    renderNoStatus('error', 'Trang cần được mở từ địa chỉ GitHub Pages (https://<tên>.github.io/<kho>/) hoặc phải điền owner/repo trong CONFIG.');
+    $('stHelp').append(el('p', { class: 'hint' }, el('a', { href: '?demo=1', text: 'Xem bản minh họa' })));
+    state.daysLoaded = true;
+    renderDayOptions();
+    renderDayEmpty('none');
+    return;
+  } else {
+    const src = $('source');
+    src.append('Nguồn dữ liệu: ', el('a', { href: 'https://github.com/' + CONFIG.owner + '/' + CONFIG.repo + '/tree/' + CONFIG.branch,
+      text: 'github.com/' + CONFIG.owner + '/' + CONFIG.repo }), ' (nhánh ' + CONFIG.branch + ').');
+  }
+  // Đọc tình trạng trước để nếu API bị giới hạn vẫn biết ngày gần nhất
+  loadStatus().then(loadDays);
+  setInterval(() => { if (!document.hidden) loadStatus(); }, 60000);
+  setInterval(() => { if (!document.hidden && state.day) loadDay(state.day, true); }, 120000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && Date.now() - state.lastRefresh > 60000) refreshAll();
+  });
+})();
 </script>
 </body>
 </html>
