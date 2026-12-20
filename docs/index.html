@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gậy hỗ trợ người khiếm thị · Thống kê</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: #f3f4f6; color: #1f2937; }
+  header { background: #1e3a8a; color: #fff; padding: 16px; }
+  header h1 { margin: 0; font-size: 1.2rem; }
+  header p { margin: 4px 0 0; font-size: .85rem; opacity: .85; }
+  main { max-width: 760px; margin: 0 auto; padding: 12px; }
+  .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 12px;
+          box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .card h2 { margin: 0 0 12px; font-size: 1rem; }
+  .status { padding: 12px; border-radius: 10px; font-weight: 700; margin-bottom: 10px; text-align: center; }
+  .online { background: #dcfce7; color: #166534; }
+  .stale { background: #fef3c7; color: #92400e; }
+  .none { background: #e5e7eb; color: #4b5563; }
+  .row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0;
+         border-bottom: 1px solid #f3f4f6; font-size: .92rem; }
+  .row:last-child { border-bottom: 0; }
+  .big { font-size: 1.8rem; font-weight: 800; color: #1e3a8a; }
+  .kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
+  .kpi { background: #f9fafb; border-radius: 10px; padding: 10px; text-align: center; }
+  .kpi .label { font-size: .75rem; color: #6b7280; }
+  .kpi .value { font-size: 1.4rem; font-weight: 800; color: #1e3a8a; margin-top: 2px; }
+  select { width: 100%; padding: 12px; font-size: 1rem; border-radius: 10px; border: 1px solid #d1d5db;
+           background: #fff; margin-bottom: 12px; }
+  button, .btn { display: block; width: 100%; padding: 14px; margin-bottom: 8px; border: 0;
+         border-radius: 10px; font-size: 1rem; font-weight: 600; cursor: pointer;
+         text-align: center; text-decoration: none; }
+  .primary { background: #16a34a; color: #fff; }
+  .secondary { background: #e5e7eb; color: #1f2937; }
+  button:disabled { opacity: .6; }
+  table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+  th, td { padding: 6px 4px; border-bottom: 1px solid #f3f4f6; text-align: center; }
+  th { color: #6b7280; font-weight: 600; }
+  td.barcell { width: 35%; text-align: left; }
+  .bar { height: 10px; background: #3b82f6; border-radius: 3px; min-width: 2px; }
+  .muted { color: #6b7280; font-size: .8rem; }
+  .error { background: #fee2e2; color: #991b1b; padding: 10px; border-radius: 10px; margin-bottom: 12px; display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Gậy hỗ trợ người khiếm thị</h1>
+  <p>Thống kê số lần phát hiện vật cản (&lt; 30 cm) theo từng 5 phút</p>
+</header>
+<main>
+  <div class="error" id="error"></div>
+
+  <div class="card">
+    <h2>Tình trạng gậy</h2>
+    <div id="online" class="status none">Đang tải…</div>
+    <div class="row"><span>Cập nhật lần cuối</span><span id="updated">—</span></div>
+    <div class="row"><span>5 phút gần nhất</span><span class="big" id="lastTotal">—</span></div>
+    <div class="row"><span>Siêu âm #1 / #2 / Quang</span><span id="lastSensors">—</span></div>
+    <div class="row"><span>Khoảng cách nhỏ nhất</span><span id="lastMin">—</span></div>
+  </div>
+
+  <div class="card">
+    <h2>Thống kê theo ngày</h2>
+    <select id="day" onchange="loadDay(this.value)"><option>Đang tải danh sách ngày…</option></select>
+    <div class="kpis">
+      <div class="kpi"><div class="label">Tổng số lần trong ngày</div><div class="value" id="kSum">—</div></div>
+      <div class="kpi"><div class="label">Số khoảng 5 phút</div><div class="value" id="kCount">—</div></div>
+      <div class="kpi"><div class="label">Trung bình / 5 phút</div><div class="value" id="kAvg">—</div></div>
+      <div class="kpi"><div class="label">Nhiều nhất / 5 phút</div><div class="value" id="kMax">—</div></div>
+    </div>
+    <button class="primary" id="btnDay" onclick="downloadDay()">Tải Excel của ngày này</button>
+    <button class="secondary" id="btnAll" onclick="downloadAll()">Tải Excel thống kê tất cả các ngày</button>
+    <p class="muted">Dữ liệu từ gậy có thể hiện lên trang chậm vài phút.</p>
+  </div>
+
+  <div class="card">
+    <h2>Chi tiết từng 5 phút</h2>
+    <table>
+      <thead><tr><th>Bắt đầu</th><th>Số lần</th><th></th><th>#1</th><th>#2</th><th>Quang</th><th>Min</th></tr></thead>
+      <tbody id="tbody"><tr><td colspan="7" class="muted">Chưa có dữ liệu</td></tr></tbody>
+    </table>
+  </div>
+
+  <p class="muted" id="source"></p>
+</main>
+
+<script>
+// ---------- Cấu hình ----------
+// Để trống owner/repo: tự nhận từ địa chỉ trang https://<owner>.github.io/<repo>/
+const CONFIG = { owner: '', repo: '', branch: 'data' };
+(function () {
+  const host = location.hostname;
+  if (!CONFIG.owner && host.endsWith('.github.io')) CONFIG.owner = host.split('.')[0];
+  if (!CONFIG.repo) {
+    const seg = location.pathname.split('/').filter(Boolean)[0];
+    CONFIG.repo = (seg && !seg.includes('.')) ? seg : CONFIG.owner + '.github.io';
+  }
+})();
+const API = 'https://api.github.com/repos/' + CONFIG.owner + '/' + CONFIG.repo + '/contents/';
+const RAW = 'https://raw.githubusercontent.com/' + CONFIG.owner + '/' + CONFIG.repo + '/' + CONFIG.branch + '/';
+
+const $ = id => document.getElementById(id);
+let status = null;
+let dayStats = [];
+
+function showError(msg) { const e = $('error'); e.textContent = msg; e.style.display = msg ? 'block' : 'none'; }
+
+async function api(path) {
+  const r = await fetch(API + path + '?ref=' + CONFIG.branch, { headers: { Accept: 'application/vnd.github+json' } });
+  if (r.status === 404) return null;
+  if (r.status === 403 || r.status === 429) throw new Error('GitHub đang giới hạn số lần truy cập (60 lần/giờ cho mỗi mạng). Vui lòng thử lại sau ít phút.');
+  if (!r.ok) throw new Error('GitHub trả về lỗi ' + r.status);
+  return r.json();
+}
+
+async function fetchText(url) {
+  const r = await fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' });
+  return r.ok ? r.text() : null;
+}
+
+function parseCsv(text) {
+  if (!text) return [];
+  return text.trim().split(/\r?\n/).filter(l => l).map(l => l.split(','));
+}
+
+async function mapLimit(items, limit, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  async function worker() { while (next < items.length) { const k = next++; out[k] = await fn(items[k], k); } }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
+function summarize(stats) {
+  const totals = stats.map(r => Number(r[2]) || 0);
+  const sum = totals.reduce((a, b) => a + b, 0);
+  return { count: stats.length, sum, avg: stats.length ? Math.round(sum / stats.length * 100) / 100 : 0,
+           max: totals.length ? Math.max(...totals) : 0 };
+}
+
+// ---------- Tình trạng gậy ----------
+async function loadStatus() {
+  const text = await fetchText(RAW + 'status.json');
+  const box = $('online');
+  if (!text) { box.className = 'status none'; box.textContent = 'Gậy chưa gửi dữ liệu lên GitHub'; return; }
+  try { status = JSON.parse(text); } catch (e) { return; }
+  const ageMin = Math.round((Date.now() / 1000 - status.updated_epoch) / 60);
+  if (ageMin <= 12) { box.className = 'status online'; box.textContent = 'Gậy đang hoạt động và gửi dữ liệu'; }
+  else { box.className = 'status stale'; box.textContent = 'Chưa có dữ liệu mới từ ' + fmtAge(ageMin) + ' trước'; }
+  $('updated').textContent = status.updated;
+  $('lastTotal').textContent = status.window.total + ' lần';
+  $('lastSensors').textContent = status.window.s.join(' / ');
+  $('lastMin').textContent = status.window.min == null ? '—' : status.window.min + ' cm';
+}
+
+function fmtAge(min) {
+  if (min < 60) return min + ' phút';
+  if (min < 1440) return Math.round(min / 60) + ' giờ';
+  return Math.round(min / 1440) + ' ngày';
+}
+
+// ---------- Theo ngày ----------
+async function listDays() {
+  const items = await api('data');
+  return (items || []).filter(i => i.type === 'dir' && /^\d{4}-\d{2}-\d{2}$/.test(i.name))
+                      .map(i => i.name).sort().reverse();
+}
+
+async function loadDays() {
+  try {
+    const days = await listDays();
+    const sel = $('day');
+    if (!days.length) { sel.innerHTML = '<option value="">Chưa có ngày nào</option>'; return; }
+    sel.innerHTML = days.map(d => '<option value="' + d + '">' + d.split('-').reverse().join('/') + '</option>').join('');
+    loadDay(days[0]);
+  } catch (e) { showError(e.message); }
+}
+
+async function loadDay(day) {
+  if (!day) return;
+  dayStats = parseCsv(await fetchText(RAW + 'data/' + day + '/thongke.csv')).slice(1);
+  const s = summarize(dayStats);
+  $('kSum').textContent = s.sum;
+  $('kCount').textContent = s.count;
+  $('kAvg').textContent = s.avg;
+  $('kMax').textContent = s.max;
+  const body = $('tbody');
+  if (!dayStats.length) { body.innerHTML = '<tr><td colspan="7" class="muted">Chưa có dữ liệu</td></tr>'; return; }
+  body.innerHTML = dayStats.slice().reverse().map(r => {
+    const n = Number(r[2]) || 0;
+    const w = s.max ? Math.round(n / s.max * 100) : 0;
+    return '<tr><td>' + (r[0].split(' ')[1] || r[0]) + '</td><td><b>' + n + '</b></td>' +
+      '<td class="barcell"><div class="bar" style="width:' + w + '%"></div></td>' +
+      '<td>' + r[3] + '</td><td>' + r[4] + '</td><td>' + r[5] + '</td><td>' + (r[6] || '—') + '</td></tr>';
+  }).join('');
+}
+
+// ---------- Tải Excel ----------
+const STATS_HEAD = ['Bắt đầu', 'Kết thúc', 'Tổng số lần phát hiện', 'Siêu âm #1', 'Siêu âm #2', 'Quang GY-53', 'Khoảng cách nhỏ nhất (cm)'];
+const STATS_WIDTHS = [22, 22, 22, 12, 12, 14, 26];
+
+async function downloadDay() {
+  const day = $('day').value;
+  if (!day) return;
+  const btn = $('btnDay');
+  btn.disabled = true;
+  try {
+    showError('');
+    btn.textContent = 'Đang lấy danh sách file…';
+    const files = ((await api('data/' + day)) || [])
+      .filter(f => /^\d{6}\.csv$/.test(f.name)).sort((a, b) => a.name < b.name ? -1 : 1);
+    let done = 0;
+    const parts = await mapLimit(files, 6, async f => {
+      const rows = parseCsv(await fetchText(f.download_url)).slice(1);
+      btn.textContent = 'Đang tải dữ liệu ' + (++done) + '/' + files.length + '…';
+      return rows;
+    });
+    const data = [].concat(...parts);
+    const s = summarize(dayStats);
+    const summary = [
+      ['THỐNG KÊ GẬY HỖ TRỢ NGƯỜI KHIẾM THỊ', ''],
+      ['Ngày', day.split('-').reverse().join('/')],
+      ['Ngưỡng cảnh báo (cm)', status ? status.threshold : 30],
+      ['Số khoảng 5 phút', s.count],
+      ['Tổng số lần phát hiện vật cản', s.sum],
+      ['Trung bình mỗi 5 phút', s.avg],
+      ['Nhiều nhất trong 1 khoảng 5 phút', s.max],
+      ['Số dòng dữ liệu khoảng cách', data.length],
+      ['Nguồn dữ liệu', 'github.com/' + CONFIG.owner + '/' + CONFIG.repo + ' (nhánh ' + CONFIG.branch + ')'],
+    ];
+    const blob = buildXlsx([
+      { name: 'Tổng hợp', rows: summary, widths: [40, 40] },
+      { name: 'Thống kê 5 phút', rows: [STATS_HEAD, ...dayStats], widths: STATS_WIDTHS },
+      { name: 'Dữ liệu khoảng cách', rows: [['Thời gian', 'Siêu âm #1 (cm)', 'Siêu âm #2 (cm)', 'Quang GY-53 (cm)', 'Có vật cản (1/0)', 'Lần phát hiện mới (1/0)'], ...data],
+        widths: [22, 16, 16, 18, 16, 22] },
+    ]);
+    saveBlob(blob, 'thong_ke_gay_' + day + '.xlsx');
+  } catch (e) { showError('Không tạo được file Excel: ' + e.message); }
+  btn.disabled = false;
+  btn.textContent = 'Tải Excel của ngày này';
+}
+
+async function downloadAll() {
+  const btn = $('btnAll');
+  btn.disabled = true;
+  try {
+    showError('');
+    btn.textContent = 'Đang lấy danh sách ngày…';
+    const days = (await listDays()).reverse();
+    let done = 0;
+    const perDay = await mapLimit(days, 6, async d => {
+      const rows = parseCsv(await fetchText(RAW + 'data/' + d + '/thongke.csv')).slice(1);
+      btn.textContent = 'Đang tải ' + (++done) + '/' + days.length + ' ngày…';
+      return rows;
+    });
+    const all = [].concat(...perDay);
+    const byDay = [['Ngày', 'Số khoảng 5 phút', 'Tổng số lần phát hiện', 'Trung bình / 5 phút', 'Nhiều nhất / 5 phút']];
+    days.forEach((d, i) => { const s = summarize(perDay[i]); byDay.push([d.split('-').reverse().join('/'), s.count, s.sum, s.avg, s.max]); });
+    const s = summarize(all);
+    const summary = [
+      ['THỐNG KÊ GẬY HỖ TRỢ NGƯỜI KHIẾM THỊ', ''],
+      ['Từ ngày', days.length ? days[0].split('-').reverse().join('/') : ''],
+      ['Đến ngày', days.length ? days[days.length - 1].split('-').reverse().join('/') : ''],
+      ['Số ngày có dữ liệu', days.length],
+      ['Số khoảng 5 phút', s.count],
+      ['Tổng số lần phát hiện vật cản', s.sum],
+      ['Trung bình mỗi 5 phút', s.avg],
+      ['Nhiều nhất trong 1 khoảng 5 phút', s.max],
+    ];
+    const blob = buildXlsx([
+      { name: 'Tổng hợp', rows: summary, widths: [40, 24] },
+      { name: 'Theo ngày', rows: byDay, widths: [14, 18, 22, 20, 20] },
+      { name: 'Thống kê 5 phút', rows: [STATS_HEAD, ...all], widths: STATS_WIDTHS },
+    ]);
+    saveBlob(blob, 'thong_ke_gay_tat_ca.xlsx');
+  } catch (e) { showError('Không tạo được file Excel: ' + e.message); }
+  btn.disabled = false;
+  btn.textContent = 'Tải Excel thống kê tất cả các ngày';
+}
+
+// ---------- Tạo file .xlsx (zip không nén + XML) ----------
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32(b) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < b.length; i++) c = CRC_TABLE[(c ^ b[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+
+function makeZip(files) {
+  const enc = new TextEncoder();
+  const parts = [], central = [];
+  let offset = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name), data = enc.encode(f.text), crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0, true);
+    h.setUint16(8, 0, true); h.setUint16(10, 0, true); h.setUint16(12, 33, true);
+    h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true);
+    h.setUint16(26, name.length, true); h.setUint16(28, 0, true);
+    parts.push(h, name, data);
+
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true);
+    c.setUint16(8, 0, true); c.setUint16(10, 0, true); c.setUint16(12, 0, true); c.setUint16(14, 33, true);
+    c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true);
+    c.setUint16(28, name.length, true); c.setUint16(30, 0, true); c.setUint16(32, 0, true);
+    c.setUint16(34, 0, true); c.setUint16(36, 0, true); c.setUint32(38, 0, true); c.setUint32(42, offset, true);
+    central.push(c, name);
+    offset += 30 + name.length + data.length;
+  }
+  const cdSize = central.reduce((a, p) => a + p.byteLength, 0);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(4, 0, true); e.setUint16(6, 0, true);
+  e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
+  e.setUint32(12, cdSize, true); e.setUint32(16, offset, true); e.setUint16(20, 0, true);
+  return new Blob([...parts, ...central, e],
+    { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+
+function esc(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function colName(i) {
+  let s = ''; i++;
+  while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); }
+  return s;
+}
+
+function sheetXml(rows, widths) {
+  let x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">';
+  if (widths && widths.length) {
+    x += '<cols>' + widths.map((w, i) =>
+      '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>').join('') + '</cols>';
+  }
+  x += '<sheetData>';
+  rows.forEach((row, r) => {
+    x += '<row r="' + (r + 1) + '">';
+    row.forEach((v, c) => {
+      if (v === null || v === undefined || v === '') return;
+      const ref = colName(c) + (r + 1);
+      const isNum = typeof v === 'number' || /^-?\d+(\.\d+)?$/.test(v);
+      x += isNum
+        ? '<c r="' + ref + '"><v>' + v + '</v></c>'
+        : '<c r="' + ref + '" t="inlineStr"><is><t>' + esc(v) + '</t></is></c>';
+    });
+    x += '</row>';
+  });
+  return x + '</sheetData></worksheet>';
+}
+
+function buildXlsx(sheets) {
+  const files = [];
+  files.push({ name: '[Content_Types].xml', text:
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+    '<Default Extension="xml" ContentType="application/xml"/>' +
+    '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+    sheets.map((s, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) +
+      '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('') +
+    '</Types>' });
+  files.push({ name: '_rels/.rels', text:
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+    '</Relationships>' });
+  files.push({ name: 'xl/workbook.xml', text:
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
+    sheets.map((s, i) => '<sheet name="' + esc(s.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join('') +
+    '</sheets></workbook>' });
+  files.push({ name: 'xl/_rels/workbook.xml.rels', text:
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    sheets.map((s, i) => '<Relationship Id="rId' + (i + 1) +
+      '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' +
+      (i + 1) + '.xml"/>').join('') +
+    '</Relationships>' });
+  sheets.forEach((s, i) => files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', text: sheetXml(s.rows, s.widths) }));
+  return makeZip(files);
+}
+
+function saveBlob(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+}
+
+// ---------- Khởi động ----------
+$('source').textContent = 'Nguồn dữ liệu: github.com/' + CONFIG.owner + '/' + CONFIG.repo + ' (nhánh ' + CONFIG.branch + ')';
+loadStatus();
+loadDays();
+setInterval(loadStatus, 60000);
+setInterval(() => { const d = $('day').value; if (d) loadDay(d); }, 120000);
+</script>
+</body>
+</html>

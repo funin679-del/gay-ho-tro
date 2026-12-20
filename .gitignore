@@ -1,0 +1,11 @@
+# Chứa mật khẩu WiFi và GitHub token: KHÔNG BAO GIỜ đưa lên GitHub
+include/secrets.h
+
+# File sinh ra khi biên dịch (PlatformIO)
+.pio/
+.vscode/*
+!.vscode/extensions.json
+
+# File tạm của hệ điều hành
+.DS_Store
+Thumbs.db
