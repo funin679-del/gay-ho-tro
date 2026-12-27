@@ -678,7 +678,8 @@ let liveApiBlockedUntil = 0;
 async function fetchLiveText() {
   if (Date.now() > liveApiBlockedUntil) {
     try {
-      const r = await fetch(API + 'live.json?ref=' + CONFIG.branch, { cache: 'no-store', headers: { Accept: 'application/vnd.github.raw' } });
+      // tham số t khác nhau mỗi lần để GitHub không trả bản đã lưu tạm
+      const r = await fetch(API + 'live.json?ref=' + CONFIG.branch + '&t=' + Date.now(), { cache: 'no-store', headers: { Accept: 'application/vnd.github.raw' } });
       const left = Number(r.headers.get('X-RateLimit-Remaining'));
       const reset = Number(r.headers.get('X-RateLimit-Reset')) * 1000;
       if (r.ok) {
