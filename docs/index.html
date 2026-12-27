@@ -288,7 +288,7 @@
   <!-- 1b. Khoảng cách hiện tại của 3 cảm biến (live.json, gậy gửi mỗi 30 giây) -->
   <section class="card" id="liveCard" aria-labelledby="liveTitle" hidden>
     <h2 id="liveTitle">Khoảng cách hiện tại</h2>
-    <p class="sub">Gậy gửi khoảng cách đo được của 3 cảm biến lên trang mỗi 30 giây. Dưới <span class="thr">30</span> cm là có vật cản.</p>
+    <p class="sub">Gậy gửi khoảng cách đo được của 3 cảm biến lên mỗi 30 giây, trang tự cập nhật mỗi 1,5 phút (bấm "Làm mới ngay" ở cuối trang để xem ngay). Dưới <span class="thr">30</span> cm là có vật cản.</p>
     <div class="kpis live">
       <div class="kpi live-item" id="lv0"><div class="label">Siêu âm #1</div><div class="value">—</div><div class="note"></div></div>
       <div class="kpi live-item" id="lv1"><div class="label">Siêu âm #2</div><div class="value">—</div><div class="note"></div></div>
@@ -416,7 +416,7 @@
 <footer class="foot">
   <div class="row">
     <span id="source"></span>
-    <span id="refreshInfo">Tự làm mới: khoảng cách mỗi 15 giây, tình trạng mỗi 1 phút, số liệu mỗi 2 phút.</span>
+    <span id="refreshInfo">Tự làm mới: khoảng cách mỗi 1,5 phút, tình trạng mỗi 1 phút, số liệu mỗi 2 phút.</span>
     <button type="button" class="btn ghost" id="btnRefresh">Làm mới ngay</button>
   </div>
 </footer>
@@ -670,12 +670,31 @@ async function loadStatus() {
 }
 
 // ---------- Khoảng cách hiện tại (live.json) ----------
-const LIVE_STALE_S = 120;   // quá 2 phút không có số mới -> báo chưa cập nhật
+const LIVE_STALE_S = 180;   // quá 3 phút không có số mới -> báo chưa cập nhật
 function fmtAgeSec(s) { return s < 5 ? 'vừa xong' : s < 90 ? s + ' giây trước' : fmtAge(Math.round(s / 60)) + ' trước'; }
+// Đọc live.json qua GitHub API (luôn là bản mới nhất). raw.githubusercontent.com giữ bản cũ tới 5 phút,
+// nên chỉ dùng nó làm dự phòng khi API hết lượt (60 lượt/giờ cho mỗi địa chỉ IP, không cần đăng nhập).
+let liveApiBlockedUntil = 0;
+async function fetchLiveText() {
+  if (Date.now() > liveApiBlockedUntil) {
+    try {
+      const r = await fetch(API + 'live.json?ref=' + CONFIG.branch, { cache: 'no-store', headers: { Accept: 'application/vnd.github.raw' } });
+      const left = Number(r.headers.get('X-RateLimit-Remaining'));
+      const reset = Number(r.headers.get('X-RateLimit-Reset')) * 1000;
+      if (r.ok) {
+        if (left < 15 && reset) liveApiBlockedUntil = reset;   // chừa lượt cho các phần khác của trang
+        return await r.text();
+      }
+      if (r.status === 404) return null;
+      if ((r.status === 403 || r.status === 429) && reset) liveApiBlockedUntil = reset;
+    } catch (e) { /* lỗi mạng: thử nguồn dự phòng */ }
+  }
+  return fetchText(RAW + 'live.json');
+}
 async function loadLive() {
   let lv;
   try {
-    const text = DEMO ? JSON.stringify(DEMO_DATA.live) : await fetchText(RAW + 'live.json');
+    const text = DEMO ? JSON.stringify(DEMO_DATA.live) : await fetchLiveText();
     if (!text) { $('liveCard').hidden = true; return; }
     lv = JSON.parse(text);
   } catch (e) { return; }   // lỗi mạng tạm thời: giữ số cũ, lần sau thử lại
@@ -1336,7 +1355,7 @@ function refreshAll() {
   // Đọc tình trạng trước để nếu API bị giới hạn vẫn biết ngày gần nhất
   loadLive();
   loadStatus().then(loadDays);
-  setInterval(() => { if (!document.hidden) loadLive(); }, 15000);
+  setInterval(() => { if (!document.hidden) loadLive(); }, 90000);   // 40 lượt API/giờ, còn dư cho phần khác
   setInterval(() => { if (!document.hidden) renderLive(); }, 5000);   // cập nhật chữ "x giây trước"
   setInterval(() => { if (!document.hidden) loadStatus(); }, 60000);
   setInterval(() => { if (!document.hidden && state.day) loadDay(state.day, true); }, 120000);
