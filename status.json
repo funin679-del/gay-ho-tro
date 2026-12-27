@@ -1,1 +1,1 @@
-{"updated":"2026-12-27 12:06:25","updated_epoch":1798347985,"threshold":30,"window":{"start":"2026-12-27 12:01:25","end":"2026-12-27 12:06:25","total":7,"s":[1,6,0],"min":2.6},"events_since_boot":7,"uptime_s":301}
+{"updated":"2026-12-27 12:11:26","updated_epoch":1798348286,"threshold":30,"window":{"start":"2026-12-27 12:06:26","end":"2026-12-27 12:11:26","total":7,"s":[4,3,0],"min":2.3},"events_since_boot":14,"uptime_s":601}
