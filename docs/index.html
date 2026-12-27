@@ -129,6 +129,7 @@
   #liveCard { margin-top: 12px; }
   .live { margin: 4px 0 0; }
   .live-item { border: 1px solid rgba(127,127,127,.3); border-radius: 12px; }
+  #liveWhen.live-on { color: var(--good-ink); }
   .live-item.near { background: var(--bad-bg); border-color: var(--bad); }
   .live-item.near .label, .live-item.near .value, .live-item.near .note { color: var(--bad-ink); }
   .kpi .label { font-size: .9rem; color: var(--ink-2); }
@@ -288,7 +289,7 @@
   <!-- 1b. Khoảng cách hiện tại của 3 cảm biến (live.json, gậy gửi mỗi 30 giây) -->
   <section class="card" id="liveCard" aria-labelledby="liveTitle" hidden>
     <h2 id="liveTitle">Khoảng cách hiện tại</h2>
-    <p class="sub">Gậy gửi khoảng cách đo được của 3 cảm biến lên mỗi 30 giây, trang tự cập nhật mỗi 1,5 phút (bấm "Làm mới ngay" ở cuối trang để xem ngay). Dưới <span class="thr">30</span> cm là có vật cản.</p>
+    <p class="sub">Khoảng cách đo được của 3 cảm biến, cập nhật trực tiếp mỗi giây khi gậy có Internet. Dưới <span class="thr">30</span> cm là có vật cản.</p>
     <div class="kpis live">
       <div class="kpi live-item" id="lv0"><div class="label">Siêu âm #1</div><div class="value">—</div><div class="note"></div></div>
       <div class="kpi live-item" id="lv1"><div class="label">Siêu âm #2</div><div class="value">—</div><div class="note"></div></div>
@@ -416,7 +417,7 @@
 <footer class="foot">
   <div class="row">
     <span id="source"></span>
-    <span id="refreshInfo">Tự làm mới: khoảng cách mỗi 1,5 phút, tình trạng mỗi 1 phút, số liệu mỗi 2 phút.</span>
+    <span id="refreshInfo">Tự làm mới: khoảng cách trực tiếp mỗi giây (qua GitHub mỗi 1,5 phút nếu không nối trực tiếp được), tình trạng mỗi 1 phút, số liệu mỗi 2 phút.</span>
     <button type="button" class="btn ghost" id="btnRefresh">Làm mới ngay</button>
   </div>
 </footer>
@@ -693,22 +694,55 @@ async function fetchLiveText() {
   return fetchText(RAW + 'live.json');
 }
 async function loadLive() {
+  if (!DEMO && Date.now() - mqttLiveAt < 20000) return;   // đang nhận trực tiếp qua MQTT: không cần hỏi GitHub
   let lv;
   try {
     const text = DEMO ? JSON.stringify(DEMO_DATA.live) : await fetchLiveText();
-    if (!text) { $('liveCard').hidden = true; return; }
+    if (!text) { if (!state.live) $('liveCard').hidden = true; return; }
     lv = JSON.parse(text);
   } catch (e) { return; }   // lỗi mạng tạm thời: giữ số cũ, lần sau thử lại
+  if (state.live && num(lv.epoch) < num(state.live.epoch)) return;   // không ghi đè số mới hơn từ MQTT
   state.live = lv;
   renderLive();
 }
+
+// ---------- Khoảng cách trực tiếp qua MQTT (gậy gửi mỗi giây) ----------
+// Máy chủ MQTT công cộng HiveMQ, trình duyệt nối qua WebSocket bảo mật (wss).
+const MQTT_URL = 'wss://broker.hivemq.com:8884/mqtt';
+const MQTT_TOPIC = 'gay-ho-tro/' + CONFIG.owner + '/live';
+let mqttLiveAt = 0, mqttState = 'off', deviceOnline = null;
+function loadScript(src) {
+  return new Promise((ok, fail) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = fail; document.head.append(s); });
+}
+async function startMqtt() {
+  if (DEMO || !CONFIG.owner) return;
+  try { await loadScript('https://unpkg.com/mqtt@5.18.1/dist/mqtt.min.js'); } catch (e) { return; }   // không tải được: dùng GitHub
+  const c = window.mqtt.connect(MQTT_URL, { clientId: 'web-' + Math.random().toString(16).slice(2, 10), reconnectPeriod: 5000, connectTimeout: 10000 });
+  c.on('connect', () => { mqttState = 'on'; c.subscribe([MQTT_TOPIC, MQTT_TOPIC + '/online']); renderLive(); });
+  c.on('close', () => { if (mqttState !== 'off') { mqttState = 'off'; renderLive(); } });
+  c.on('message', (topic, payload) => {
+    const text = payload.toString();
+    if (topic.endsWith('/online')) { deviceOnline = text === 'online'; renderLive(); return; }
+    let lv;
+    try { lv = JSON.parse(text); } catch (e) { return; }
+    if (!lv || typeof lv.epoch !== 'number' || !Array.isArray(lv.d)) return;
+    state.live = lv;
+    mqttLiveAt = Date.now();
+    renderLive();
+  });
+}
+
 function renderLive() {
   const lv = state.live;
   if (!lv) return;
   $('liveCard').hidden = false;
   const thr = num(lv.threshold) || threshold();
-  const age = Math.max(0, Math.round(nowSec() - num(lv.epoch)));
-  const stale = age > LIVE_STALE_S;
+  const epochAge = Math.max(0, Math.round(nowSec() - num(lv.epoch)));
+  const recvAge = mqttLiveAt ? (Date.now() - mqttLiveAt) / 1000 : Infinity;
+  // Trực tiếp: vừa nhận qua MQTT trong 15 giây (chấp nhận đồng hồ máy xem lệch tới 2 phút)
+  const isLive = !DEMO && mqttState === 'on' && recvAge < 15 && epochAge < 120 && deviceOnline !== false;
+  const age = isLive ? Math.round(recvAge) : epochAge;
+  const stale = !isLive && (epochAge > LIVE_STALE_S || deviceOnline === false);
   const d = lv.d || [];
   for (let i = 0; i < 3; i++) {
     const box = $('lv' + i), v = d[i];
@@ -723,8 +757,10 @@ function renderLive() {
   al.classList.toggle('near', !!lv.alert && !stale);
   setText(al.querySelector('.value'), stale ? '?' : lv.alert ? 'Có vật cản' : 'An toàn');
   setText(al.querySelector('.note'), stale ? 'chưa có số mới' : lv.alert ? 'đang rung báo' : 'không rung');
-  setText($('liveWhen'), (stale ? 'Chưa nhận được khoảng cách mới, có thể gậy đã tắt hoặc mất WiFi. ' : '')
+  const mode = DEMO ? '' : isLive ? '● Trực tiếp, cập nhật mỗi giây. ' : 'Đang đọc qua GitHub (chậm hơn, khoảng 1–2 phút). ';
+  setText($('liveWhen'), mode + (stale ? 'Chưa nhận được khoảng cách mới, có thể gậy đã tắt hoặc mất WiFi. ' : '')
     + 'Đo lúc ' + String(lv.t || '').slice(11, 19) + ' ngày ' + fmtDay(String(lv.t || '').slice(0, 10)) + ' (' + fmtAgeSec(age) + ').');
+  $('liveWhen').classList.toggle('live-on', isLive);
 }
 
 // ---------- Danh sách ngày ----------
@@ -1354,6 +1390,7 @@ function refreshAll() {
       text: 'github.com/' + CONFIG.owner + '/' + CONFIG.repo }), ' (nhánh ' + CONFIG.branch + ').');
   }
   // Đọc tình trạng trước để nếu API bị giới hạn vẫn biết ngày gần nhất
+  startMqtt();
   loadLive();
   loadStatus().then(loadDays);
   setInterval(() => { if (!document.hidden) loadLive(); }, 90000);   // 40 lượt API/giờ, còn dư cho phần khác

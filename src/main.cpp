@@ -21,6 +21,22 @@
 
 #include "web_page.h"
 #include "github_sync.h"
+#include <PubSubClient.h>
+
+// ==================== MQTT (khoảng cách trực tiếp lên trang GitHub) ====================
+// Máy chủ MQTT công cộng miễn phí: ai biết tên kênh (topic) cũng xem được khoảng cách.
+// Có thể đổi sang máy chủ riêng bằng cách khai báo lại các macro này trong secrets.h.
+#ifndef MQTT_HOST
+#define MQTT_HOST "broker.hivemq.com"
+#endif
+#ifndef MQTT_PORT
+#define MQTT_PORT 1883
+#endif
+#ifndef MQTT_TOPIC
+#define MQTT_TOPIC "gay-ho-tro/" GITHUB_OWNER "/live"   // trang web nghe đúng kênh này
+#endif
+const unsigned long MQTT_PUBLISH_MS = 1000;   // gửi khoảng cách mỗi 1 giây
+const unsigned long MQTT_RETRY_MS   = 5000;   // mất kết nối: 5 giây thử lại
 
 // ==================== ĐỊNH NGHĨA CHÂN I/O ====================
 // Cảm biến siêu âm HC-SR04 #1
@@ -74,7 +90,7 @@ const size_t        MAX_DATA_BYTES    = 300UL * 1024UL;
 
 // ==================== ĐỒNG BỘ GITHUB ====================
 const unsigned long UPLOAD_CHECK_MS = 30000;   // 30 giây kiểm tra hàng chờ 1 lần
-const unsigned long LIVE_PUSH_MS    = 30000;   // gửi khoảng cách hiện tại của 3 cảm biến (live.json) mỗi 30 giây
+const unsigned long LIVE_PUSH_MS    = 60000;   // dự phòng cho MQTT: ghi khoảng cách hiện tại (live.json) lên GitHub mỗi 60 giây
 const int    MAX_UPLOADS_PER_CYCLE  = 3;       // giữ dưới giới hạn của GitHub khi gửi bù dữ liệu cũ
 const bool   UPLOAD_RAW_DATA        = true;    // false: chỉ gửi thống kê, không gửi khoảng cách từng giây
 const size_t MAX_WINDOW_ROWS_BYTES  = 40000;
@@ -581,6 +597,43 @@ void pushLive() {
   else Serial.printf("GitHub: loi gui khoang cach hien tai (%d)\n", code);
 }
 
+// Tác vụ riêng cho MQTT: việc gửi GitHub (vài giây mỗi lần) không làm gián đoạn luồng khoảng cách trực tiếp
+void mqttTask(void *) {
+  WiFiClient net;
+  PubSubClient mqtt(net);
+  mqtt.setServer(MQTT_HOST, MQTT_PORT);
+  mqtt.setSocketTimeout(5);
+  mqtt.setKeepAlive(15);
+  mqtt.setBufferSize(512);
+  const String onlineTopic = String(MQTT_TOPIC) + "/online";
+  unsigned long lastTry = 0, lastPub = 0;
+  bool reported = false;
+  for (;;) {
+    vTaskDelay(pdMS_TO_TICKS(50));
+    if (WiFi.status() != WL_CONNECTED) continue;
+    if (!mqtt.connected()) {
+      if (reported) { Serial.println("MQTT: mat ket noi, se thu lai"); reported = false; }
+      if (millis() - lastTry < MQTT_RETRY_MS && lastTry != 0) continue;
+      lastTry = millis();
+      String id = "gay-ho-tro-" + String((uint32_t)ESP.getEfuseMac(), HEX);
+      // Mất kết nối đột ngột: máy chủ tự báo "offline" cho trang web
+      if (mqtt.connect(id.c_str(), onlineTopic.c_str(), 0, true, "offline")) {
+        mqtt.publish(onlineTopic.c_str(), "online", true);
+        Serial.printf("MQTT: da ket noi %s, kenh %s\n", MQTT_HOST, MQTT_TOPIC);
+        reported = true;
+      }
+      continue;
+    }
+    mqtt.loop();
+    if (timeIsSet() && millis() - lastPub >= MQTT_PUBLISH_MS) {
+      lastPub = millis();
+      String body = buildLiveJson();
+      body.trim();
+      mqtt.publish(MQTT_TOPIC, body.c_str(), true);   // retained: người mới mở trang thấy ngay số gần nhất
+    }
+  }
+}
+
 void uploadTask(void *) {
   unsigned long lastQueue = 0, lastLive = 0;
   for (;;) {
@@ -887,6 +940,7 @@ void setup() {
 
   if (githubEnabled()) {
     xTaskCreatePinnedToCore(uploadTask, "github", 16384, NULL, 1, NULL, 0);
+    xTaskCreatePinnedToCore(mqttTask, "mqtt", 6144, NULL, 1, NULL, 0);
   }
 
   // Tự kiểm tra: rung 2 nhịp ngắn báo gậy đã sẵn sàng
