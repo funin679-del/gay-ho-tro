@@ -1,1 +1,1 @@
-{"t":"2026-12-27 12:15:45","epoch":1798348545,"threshold":30,"d":[356.8,357.4,null],"alert":false,"gyFault":true,"win_total":10,"events":10,"uptime_s":120}
+{"t":"2026-12-27 12:16:46","epoch":1798348606,"threshold":30,"d":[357.5,358.1,null],"alert":false,"gyFault":true,"win_total":10,"events":10,"uptime_s":181}
