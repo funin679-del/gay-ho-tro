@@ -130,6 +130,7 @@
   .live { margin: 4px 0 0; }
   .live-item { border: 1px solid rgba(127,127,127,.3); border-radius: 12px; }
   #liveWhen.live-on { color: var(--good-ink); }
+  #liveCard.is-stale .live-item .value { opacity: .45; }
   .live-item.near { background: var(--bad-bg); border-color: var(--bad); }
   .live-item.near .label, .live-item.near .value, .live-item.near .note { color: var(--bad-ink); }
   .kpi .label { font-size: .9rem; color: var(--ink-2); }
@@ -640,21 +641,28 @@ function renderStatus() {
   const w = st.window || {};
   $('stHero').hidden = false;
   $('stHelp').textContent = '';
-  // Lần cuối nghe thấy gậy: mới nhất giữa thống kê 5 phút và khoảng cách hiện tại (live.json / MQTT)
-  const lv = state.live;
-  const useLive = lv && num(lv.epoch) > num(st.updated_epoch);
-  const lastEpoch = useLive ? num(lv.epoch) : num(st.updated_epoch);
-  const lastText = String(useLive ? lv.t : st.updated);
-  const age = (nowSec() - lastEpoch) / 60;
-  const ageMin = Math.max(0, Math.round(age));
-  const when = hhmm(lastText) + ' ngày ' + fmtDay(lastText.slice(0, 10));
-  if (age <= ONLINE_MIN) {
+  // Gậy còn hoạt động không? Ưu tiên nguồn nhanh nhất:
+  //  1) MQTT: máy chủ báo "offline" ~20 giây sau khi gậy tắt/mất mạng; đang nhận số mỗi giây = đang hoạt động
+  //  2) live.json trên GitHub (gậy ghi 30–60 giây/lần): quá LIVE_STALE_S giây không có số mới = ngưng
+  //  3) Chưa từng có khoảng cách hiện tại: dựa vào thống kê 5 phút (status.json), ngưỡng ONLINE_MIN phút
+  const li = liveInfo();
+  const useLive = li && num(li.lv.epoch) >= num(st.updated_epoch);
+  const lastText = String(useLive ? li.lv.t : st.updated);
+  const ageSec = useLive ? li.age : Math.max(0, Math.round(nowSec() - num(st.updated_epoch)));
+  const offline = !!(li && li.offline);
+  const online = !offline && (useLive ? !li.stale : ageSec <= ONLINE_MIN * 60);
+  const when = lastText.slice(11, 19) + ' ngày ' + fmtDay(lastText.slice(0, 10));
+  if (online) {
     setPill('ok', 'Gậy đang hoạt động');
-    setText($('stHeadline'), 'Gậy đang bật và gửi dữ liệu bình thường.');
-    setText($('stDetail'), 'Cập nhật lần cuối lúc ' + when + ' (' + (ageMin < 1 ? 'vừa xong' : fmtAge(ageMin) + ' trước') + ').');
+    setText($('stHeadline'), li && li.isLive ? 'Gậy đang bật, đang gửi khoảng cách trực tiếp.' : 'Gậy đang bật và gửi dữ liệu bình thường.');
+    setText($('stDetail'), 'Nhận dữ liệu lần cuối lúc ' + when + ' (' + fmtAgeSec(ageSec) + ').');
+  } else if (offline) {
+    setPill('off', 'Gậy mất kết nối');
+    setText($('stHeadline'), 'Gậy vừa tắt hoặc mất kết nối Internet.');
+    setText($('stDetail'), 'Lần cuối nhận dữ liệu lúc ' + when + ' (' + fmtAgeSec(ageSec) + '). Kiểm tra gậy còn bật, còn pin và còn WiFi.');
   } else {
     setPill('stale', 'Tạm ngưng gửi dữ liệu');
-    setText($('stHeadline'), 'Chưa có dữ liệu mới từ ' + fmtAge(ageMin) + ' trước.');
+    setText($('stHeadline'), 'Chưa có dữ liệu mới từ ' + fmtAgeSec(ageSec) + '.');
     setText($('stDetail'), 'Lần cuối lúc ' + when + '. Có thể gậy đã tắt, hết pin hoặc mất WiFi.');
   }
   setText($('stNowLabel'), '5 phút gần nhất' + (w.start ? ' (' + hhmm(w.start) + '–' + hhmm(w.end) + ')' : ''));
@@ -688,7 +696,9 @@ async function loadStatus() {
 }
 
 // ---------- Khoảng cách hiện tại (live.json) ----------
-const LIVE_STALE_S = 180;   // quá 3 phút không có số mới -> báo chưa cập nhật
+// Không có MQTT: gậy ghi live.json 60 giây/lần + trang đọc 90 giây/lần + GitHub lưu tạm ~60 giây
+// -> số bình thường có thể cũ tới ~3,5 phút. Quá 4 phút mới coi là gậy ngưng gửi.
+const LIVE_STALE_S = 240;
 function fmtAgeSec(s) { return s < 5 ? 'vừa xong' : s < 90 ? s + ' giây trước' : fmtAge(Math.round(s / 60)) + ' trước'; }
 // Đọc live.json qua GitHub API (luôn là bản mới nhất). raw.githubusercontent.com giữ bản cũ tới 5 phút,
 // nên chỉ dùng nó làm dự phòng khi API hết lượt (60 lượt/giờ cho mỗi địa chỉ IP, không cần đăng nhập).
@@ -749,17 +759,26 @@ async function startMqtt() {
   });
 }
 
-function renderLive() {
+// Độ mới của khoảng cách hiện tại, dùng chung cho mục khoảng cách và mục tình trạng gậy
+function liveInfo() {
   const lv = state.live;
-  if (!lv) return;
-  $('liveCard').hidden = false;
-  const thr = num(lv.threshold) || threshold();
+  if (!lv) return null;
   const epochAge = Math.max(0, Math.round(nowSec() - num(lv.epoch)));
   const recvAge = mqttLiveAt ? (Date.now() - mqttLiveAt) / 1000 : Infinity;
   // Trực tiếp: vừa nhận qua MQTT trong 15 giây (chấp nhận đồng hồ máy xem lệch tới 2 phút)
   const isLive = !DEMO && mqttState === 'on' && recvAge < 15 && epochAge < 120 && deviceOnline !== false;
-  const age = isLive ? Math.round(recvAge) : epochAge;
-  const stale = !isLive && (epochAge > LIVE_STALE_S || deviceOnline === false);
+  // Máy chủ MQTT báo gậy đã ngắt kết nối (di chúc "offline" của gậy)
+  const offline = !DEMO && mqttState === 'on' && deviceOnline === false;
+  const stale = !isLive && (offline || epochAge > LIVE_STALE_S);
+  return { lv, isLive, offline, stale, age: isLive ? Math.round(recvAge) : epochAge };
+}
+
+function renderLive() {
+  const li = liveInfo();
+  if (!li) return;
+  const { lv, isLive, stale, age } = li;
+  $('liveCard').hidden = false;
+  const thr = num(lv.threshold) || threshold();
   const d = lv.d || [];
   for (let i = 0; i < 3; i++) {
     const box = $('lv' + i), v = d[i];
@@ -778,6 +797,7 @@ function renderLive() {
   setText($('liveWhen'), mode + (stale ? 'Chưa nhận được khoảng cách mới, có thể gậy đã tắt hoặc mất WiFi. ' : '')
     + 'Đo lúc ' + String(lv.t || '').slice(11, 19) + ' ngày ' + fmtDay(String(lv.t || '').slice(0, 10)) + ' (' + fmtAgeSec(age) + ').');
   $('liveWhen').classList.toggle('live-on', isLive);
+  $('liveCard').classList.toggle('is-stale', stale);   // số cũ: làm mờ để không bị hiểu nhầm là số hiện tại
   if (state.status) renderStatus();   // cập nhật "Gậy đang hoạt động" theo số mới nhất
 }
 
