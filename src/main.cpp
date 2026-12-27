@@ -3,6 +3,9 @@
 #include <WebServer.h>
 #include <LittleFS.h>
 #include <esp_task_wdt.h>
+#if defined(ESP_PLATFORM)
+#include <driver/gpio.h>
+#endif
 #include <time.h>
 #include <sys/time.h>
 #include <vector>
@@ -55,7 +58,7 @@ const long TZ_OFFSET_SEC = 7 * 3600;  // múi giờ Việt Nam (UTC+7)
 // ==================== THÔNG SỐ CẢNH BÁO ====================
 const float ALERT_ON_CM  = 30.0;   // dưới 30cm -> có vật cản, động cơ rung
 const float ALERT_OFF_CM = 33.0;   // trên 33cm -> hết vật cản
-const bool  ENABLE_FAULT_ALERT = true;  // mất tín hiệu GY-53 -> rung 3 nhịp ngắn mỗi 5 giây
+const bool  ENABLE_FAULT_ALERT = false; // true: mất tín hiệu GY-53 -> rung 3 nhịp ngắn mỗi 5 giây (bật lại khi đã lắp GY-53)
 
 // ==================== THÔNG SỐ ĐO / GHI DỮ LIỆU ====================
 const unsigned long SR04_INTERVAL_MS  = 50;
@@ -71,6 +74,7 @@ const size_t        MAX_DATA_BYTES    = 300UL * 1024UL;
 
 // ==================== ĐỒNG BỘ GITHUB ====================
 const unsigned long UPLOAD_CHECK_MS = 30000;   // 30 giây kiểm tra hàng chờ 1 lần
+const unsigned long LIVE_PUSH_MS    = 30000;   // gửi khoảng cách hiện tại của 3 cảm biến (live.json) mỗi 30 giây
 const int    MAX_UPLOADS_PER_CYCLE  = 3;       // giữ dưới giới hạn của GitHub khi gửi bù dữ liệu cũ
 const bool   UPLOAD_RAW_DATA        = true;    // false: chỉ gửi thống kê, không gửi khoảng cách từng giây
 const size_t MAX_WINDOW_ROWS_BYTES  = 40000;
@@ -220,7 +224,14 @@ float median3(float a, float b, float c) {
   return max(min(a, b), min(max(a, b), c));
 }
 
-float readHCSR04(uint8_t trigPin, uint8_t echoPin) {
+// Chẩn đoán HC-SR04: đếm số lần đo được / hết giờ, và chân ECHO có bị kẹt mức cao không.
+// In ra Serial mỗi 2 giây khi SR04_DEBUG = true. Không ảnh hưởng đến việc đo và báo rung.
+const bool SR04_DEBUG = false;
+volatile uint32_t dbgOk[2] = {0, 0}, dbgTimeout[2] = {0, 0}, dbgHighBefore[2] = {0, 0}, dbgHighAfter[2] = {0, 0};
+volatile unsigned long dbgLastUs[2] = {0, 0};
+
+float readHCSR04(uint8_t trigPin, uint8_t echoPin, uint8_t idx) {
+  if (digitalRead(echoPin) == HIGH) dbgHighBefore[idx]++;   // ECHO đã ở mức cao trước khi phát xung
   digitalWrite(trigPin, LOW);
   delayMicroseconds(2);
   digitalWrite(trigPin, HIGH);
@@ -229,13 +240,17 @@ float readHCSR04(uint8_t trigPin, uint8_t echoPin) {
 
   unsigned long duration = pulseIn(echoPin, HIGH, SR04_TIMEOUT_US);
   if (duration == 0) {
+    dbgTimeout[idx]++;
+    if (digitalRead(echoPin) == HIGH) dbgHighAfter[idx]++;  // hết giờ mà ECHO vẫn mức cao
     return -1.0;
   }
+  dbgOk[idx]++;
+  dbgLastUs[idx] = duration;
   return (duration * 0.0343) / 2.0;
 }
 
 void measureSR04(uint8_t i) {
-  float d = readHCSR04(TRIG_PINS[i], ECHO_PINS[i]);
+  float d = readHCSR04(TRIG_PINS[i], ECHO_PINS[i], i);
   history[i][histIdx[i]] = (d > 0) ? d : NO_ECHO;
   histIdx[i] = (histIdx[i] + 1) % 3;
 
@@ -535,13 +550,50 @@ void processUploads() {
   ghPendingCount = listPending().size();
 }
 
+// Khoảng cách hiện tại của 3 cảm biến, để trang GitHub hiển thị gần như trực tiếp
+String buildLiveJson() {
+  lockState();
+  char t[24], d1[12], d2[12], d3[12], json[320];
+  formatTime(millis(), t, sizeof(t));
+  fmtJson(dist_sr04[0], d1, sizeof(d1));
+  fmtJson(dist_sr04[1], d2, sizeof(d2));
+  fmtJson(getGY53(), d3, sizeof(d3));
+  snprintf(json, sizeof(json),
+           "{\"t\":\"%s\",\"epoch\":%ld,\"threshold\":%.0f,\"d\":[%s,%s,%s],"
+           "\"alert\":%s,\"gyFault\":%s,\"win_total\":%u,\"events\":%lu,\"uptime_s\":%lu}\n",
+           t, (long)time(nullptr), ALERT_ON_CM, d1, d2, d3,
+           anyAlert ? "true" : "false", gy53Fault() ? "true" : "false",
+           winTotal, totalEvents, millis() / 1000);
+  unlockState();
+  return String(json);
+}
+
+void pushLive() {
+  String body = buildLiveJson();
+  GhFile f = ghGet("live.json");
+  if (f.code != 200 && f.code != 404) {
+    ghLastCode = f.code;
+    return;
+  }
+  int code = ghPut("live.json", body, f.sha, "Khoang cach hien tai");
+  ghLastCode = code;
+  if (code == 200 || code == 201) ghLastOk = time(nullptr);
+  else Serial.printf("GitHub: loi gui khoang cach hien tai (%d)\n", code);
+}
+
 void uploadTask(void *) {
+  unsigned long lastQueue = 0, lastLive = 0;
   for (;;) {
-    vTaskDelay(pdMS_TO_TICKS(UPLOAD_CHECK_MS));
-    if (WiFi.status() == WL_CONNECTED && timeIsSet()) {
-      processUploads();
-    } else {
-      ghPendingCount = listPending().size();
+    vTaskDelay(pdMS_TO_TICKS(1000));
+    bool online = WiFi.status() == WL_CONNECTED && timeIsSet();
+    if (millis() - lastLive >= LIVE_PUSH_MS) {
+      lastLive = millis();
+      if (online) pushLive();
+    }
+    if (millis() - lastQueue >= UPLOAD_CHECK_MS) {
+      lastQueue = millis();
+      if (online) processUploads();
+      else ghPendingCount = listPending().size();
     }
   }
 }
@@ -810,6 +862,10 @@ void printStatus() {
 void setup() {
   digitalWrite(MOTOR_PIN, MOTOR_OFF_LEVEL);
   pinMode(MOTOR_PIN, OUTPUT);
+#if defined(ESP_PLATFORM)
+  // Motor nối thẳng vào GPIO (không relay/transistor): tăng dòng ra của chân lên mức tối đa (~40 mA)
+  gpio_set_drive_capability((gpio_num_t)MOTOR_PIN, GPIO_DRIVE_CAP_3);
+#endif
 
   Serial.begin(115200);
   sensorSerial.begin(9600, SERIAL_8N1, RXD2_PIN, TXD2_PIN);
@@ -877,6 +933,17 @@ void loop() {
   if (now - lastPrintTime >= PRINT_INTERVAL_MS) {
     lastPrintTime = now;
     printStatus();
+  }
+
+  static unsigned long lastDbg = 0;
+  if (SR04_DEBUG && now - lastDbg >= 2000) {
+    lastDbg = now;
+    for (int i = 0; i < 2; i++) {
+      Serial.printf("DIAG SR04#%d (TRIG %d, ECHO %d): do_duoc=%lu het_gio=%lu echo_cao_truoc=%lu echo_cao_sau=%lu xung_cuoi=%luus muc_echo=%d\n",
+                    i + 1, TRIG_PINS[i], ECHO_PINS[i], (unsigned long)dbgOk[i], (unsigned long)dbgTimeout[i],
+                    (unsigned long)dbgHighBefore[i], (unsigned long)dbgHighAfter[i], (unsigned long)dbgLastUs[i],
+                    digitalRead(ECHO_PINS[i]));
+    }
   }
 
   delay(1);  // nhường CPU cho các tác vụ khác

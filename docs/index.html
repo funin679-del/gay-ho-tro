@@ -126,6 +126,11 @@
   .kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
   @media (min-width: 760px) { .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; } }
   .kpi { padding: 14px 16px; }
+  #liveCard { margin-top: 12px; }
+  .live { margin: 4px 0 0; }
+  .live-item { border: 1px solid rgba(127,127,127,.3); border-radius: 12px; }
+  .live-item.near { background: var(--bad-bg); border-color: var(--bad); }
+  .live-item.near .label, .live-item.near .value, .live-item.near .note { color: var(--bad-ink); }
   .kpi .label { font-size: .9rem; color: var(--ink-2); }
   .kpi .value { font-size: 1.9rem; font-weight: 700; line-height: 1.2; margin-top: 2px; }
   .kpi .note { font-size: .82rem; color: var(--ink-2); margin-top: 2px; min-height: 1.2em; }
@@ -280,6 +285,19 @@
     </div>
   </section>
 
+  <!-- 1b. Khoảng cách hiện tại của 3 cảm biến (live.json, gậy gửi mỗi 30 giây) -->
+  <section class="card" id="liveCard" aria-labelledby="liveTitle" hidden>
+    <h2 id="liveTitle">Khoảng cách hiện tại</h2>
+    <p class="sub">Gậy gửi khoảng cách đo được của 3 cảm biến lên trang mỗi 30 giây. Dưới <span class="thr">30</span> cm là có vật cản.</p>
+    <div class="kpis live">
+      <div class="kpi live-item" id="lv0"><div class="label">Siêu âm #1</div><div class="value">—</div><div class="note"></div></div>
+      <div class="kpi live-item" id="lv1"><div class="label">Siêu âm #2</div><div class="value">—</div><div class="note"></div></div>
+      <div class="kpi live-item" id="lv2"><div class="label">Cảm biến quang</div><div class="value">—</div><div class="note"></div></div>
+      <div class="kpi live-item" id="lvAlert"><div class="label">Gậy</div><div class="value">—</div><div class="note"></div></div>
+    </div>
+    <p class="hint" id="liveWhen" role="status" aria-live="polite"></p>
+  </section>
+
   <!-- 2. Chọn ngày -->
   <div class="daybar" id="ngay" tabindex="-1">
     <div>
@@ -398,7 +416,7 @@
 <footer class="foot">
   <div class="row">
     <span id="source"></span>
-    <span id="refreshInfo">Tự làm mới: tình trạng mỗi 1 phút, số liệu mỗi 2 phút.</span>
+    <span id="refreshInfo">Tự làm mới: khoảng cách mỗi 15 giây, tình trạng mỗi 1 phút, số liệu mỗi 2 phút.</span>
     <button type="button" class="btn ghost" id="btnRefresh">Làm mới ngay</button>
   </div>
 </footer>
@@ -424,6 +442,7 @@ const API_TTL = 5 * 60 * 1000;   // nhớ kết quả GitHub API 5 phút để t
 
 // ---------- Dữ liệu minh họa (chỉ dùng khi mở bằng ?demo=1) ----------
 const DEMO_DATA = DEMO ? {
+  live: { t: '2026-12-21 00:27:25', epoch: 1797787645, threshold: 30, d: [142.5, 26.8, 88.0], alert: true, gyFault: false },
   status: { updated: '2026-12-21 00:25:00', updated_epoch: 1797787500, threshold: 30,
     window: { start: '2026-12-21 00:20:00', end: '2026-12-21 00:25:00', total: 1, s: [1, 0, 0], min: 10.0 },
     events_since_boot: 9, uptime_s: 2700 },
@@ -648,6 +667,44 @@ async function loadStatus() {
     if (!state.status) renderNoStatus('error', e.message);
     else setNotice('status', 'Không cập nhật được tình trạng gậy. ' + e.message, 'info', loadStatus);
   }
+}
+
+// ---------- Khoảng cách hiện tại (live.json) ----------
+const LIVE_STALE_S = 120;   // quá 2 phút không có số mới -> báo chưa cập nhật
+function fmtAgeSec(s) { return s < 5 ? 'vừa xong' : s < 90 ? s + ' giây trước' : fmtAge(Math.round(s / 60)) + ' trước'; }
+async function loadLive() {
+  let lv;
+  try {
+    const text = DEMO ? JSON.stringify(DEMO_DATA.live) : await fetchText(RAW + 'live.json');
+    if (!text) { $('liveCard').hidden = true; return; }
+    lv = JSON.parse(text);
+  } catch (e) { return; }   // lỗi mạng tạm thời: giữ số cũ, lần sau thử lại
+  state.live = lv;
+  renderLive();
+}
+function renderLive() {
+  const lv = state.live;
+  if (!lv) return;
+  $('liveCard').hidden = false;
+  const thr = num(lv.threshold) || threshold();
+  const age = Math.max(0, Math.round(nowSec() - num(lv.epoch)));
+  const stale = age > LIVE_STALE_S;
+  const d = lv.d || [];
+  for (let i = 0; i < 3; i++) {
+    const box = $('lv' + i), v = d[i];
+    const has = typeof v === 'number' && v > 0;
+    const near = has && v < thr && !stale;
+    box.classList.toggle('near', near);
+    setText(box.querySelector('.value'), has ? fmtNum(v) + ' cm' : '—');
+    setText(box.querySelector('.note'), !has ? (i === 2 && lv.gyFault ? 'không nhận được tín hiệu' : 'không thấy vật trong tầm đo')
+      : near ? 'có vật cản gần' : 'an toàn');
+  }
+  const al = $('lvAlert');
+  al.classList.toggle('near', !!lv.alert && !stale);
+  setText(al.querySelector('.value'), stale ? '?' : lv.alert ? 'Có vật cản' : 'An toàn');
+  setText(al.querySelector('.note'), stale ? 'chưa có số mới' : lv.alert ? 'đang rung báo' : 'không rung');
+  setText($('liveWhen'), (stale ? 'Chưa nhận được khoảng cách mới, có thể gậy đã tắt hoặc mất WiFi. ' : '')
+    + 'Đo lúc ' + String(lv.t || '').slice(11, 19) + ' ngày ' + fmtDay(String(lv.t || '').slice(0, 10)) + ' (' + fmtAgeSec(age) + ').');
 }
 
 // ---------- Danh sách ngày ----------
@@ -1251,6 +1308,7 @@ window.addEventListener('resize', () => {
 });
 
 function refreshAll() {
+  loadLive();
   loadStatus();
   if (state.day) loadDay(state.day, true);
 }
@@ -1276,7 +1334,10 @@ function refreshAll() {
       text: 'github.com/' + CONFIG.owner + '/' + CONFIG.repo }), ' (nhánh ' + CONFIG.branch + ').');
   }
   // Đọc tình trạng trước để nếu API bị giới hạn vẫn biết ngày gần nhất
+  loadLive();
   loadStatus().then(loadDays);
+  setInterval(() => { if (!document.hidden) loadLive(); }, 15000);
+  setInterval(() => { if (!document.hidden) renderLive(); }, 5000);   // cập nhật chữ "x giây trước"
   setInterval(() => { if (!document.hidden) loadStatus(); }, 60000);
   setInterval(() => { if (!document.hidden && state.day) loadDay(state.day, true); }, 120000);
   document.addEventListener('visibilitychange', () => {
