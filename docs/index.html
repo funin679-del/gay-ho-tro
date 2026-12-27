@@ -640,9 +640,14 @@ function renderStatus() {
   const w = st.window || {};
   $('stHero').hidden = false;
   $('stHelp').textContent = '';
-  const age = (nowSec() - num(st.updated_epoch)) / 60;
+  // Lần cuối nghe thấy gậy: mới nhất giữa thống kê 5 phút và khoảng cách hiện tại (live.json / MQTT)
+  const lv = state.live;
+  const useLive = lv && num(lv.epoch) > num(st.updated_epoch);
+  const lastEpoch = useLive ? num(lv.epoch) : num(st.updated_epoch);
+  const lastText = String(useLive ? lv.t : st.updated);
+  const age = (nowSec() - lastEpoch) / 60;
   const ageMin = Math.max(0, Math.round(age));
-  const when = hhmm(st.updated) + ' ngày ' + fmtDay(String(st.updated).slice(0, 10));
+  const when = hhmm(lastText) + ' ngày ' + fmtDay(lastText.slice(0, 10));
   if (age <= ONLINE_MIN) {
     setPill('ok', 'Gậy đang hoạt động');
     setText($('stHeadline'), 'Gậy đang bật và gửi dữ liệu bình thường.');
@@ -773,6 +778,7 @@ function renderLive() {
   setText($('liveWhen'), mode + (stale ? 'Chưa nhận được khoảng cách mới, có thể gậy đã tắt hoặc mất WiFi. ' : '')
     + 'Đo lúc ' + String(lv.t || '').slice(11, 19) + ' ngày ' + fmtDay(String(lv.t || '').slice(0, 10)) + ' (' + fmtAgeSec(age) + ').');
   $('liveWhen').classList.toggle('live-on', isLive);
+  if (state.status) renderStatus();   // cập nhật "Gậy đang hoạt động" theo số mới nhất
 }
 
 // ---------- Danh sách ngày ----------
