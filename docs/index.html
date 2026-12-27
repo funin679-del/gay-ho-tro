@@ -417,7 +417,7 @@
 <footer class="foot">
   <div class="row">
     <span id="source"></span>
-    <span id="refreshInfo">Tự làm mới: khoảng cách trực tiếp mỗi giây (qua GitHub mỗi 1,5 phút nếu không nối trực tiếp được), tình trạng mỗi 1 phút, số liệu mỗi 2 phút.</span>
+    <span id="refreshInfo">Tự làm mới: khoảng cách trực tiếp mỗi giây (qua GitHub mỗi 1,5 phút nếu không nối trực tiếp được), tình trạng và số liệu mỗi 2 phút.</span>
     <button type="button" class="btn ghost" id="btnRefresh">Làm mới ngay</button>
   </div>
 </footer>
@@ -560,14 +560,26 @@ async function api(path) {
   return data;
 }
 
+// Đọc 1 file trên nhánh dữ liệu.
+// 1) Bản sao raw.githubusercontent.com: không tốn lượt API, có thể cũ tới 5 phút.
+//    Không thêm tham số ngẫu nhiên: làm vậy mỗi lần đều hỏi máy chủ gốc và dễ bị lỗi 503 "Backend.max_conn reached".
+// 2) Bản sao lỗi (503, mất mạng...) -> đọc qua GitHub API.
 async function fetchText(url) {
-  let r;
-  try { r = await fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' }); }
+  let r = null;
+  try { r = await fetch(url, { cache: 'no-store' }); } catch (e) { r = null; }
+  if (r && r.status === 404) return null;
+  if (r && r.ok) return r.text();
+  if (!url.startsWith(RAW)) {
+    if (!r) throw netError();
+    throw new FriendlyError('http', 'GitHub đang gặp lỗi (mã ' + r.status + '). Vui lòng thử lại sau ít phút.');
+  }
+  let a;
+  try { a = await fetch(API + url.slice(RAW.length) + '?ref=' + CONFIG.branch, { cache: 'no-store', headers: { Accept: 'application/vnd.github.raw' } }); }
   catch (e) { throw netError(); }
-  if (r.status === 404) return null;
-  if (r.status === 403 || r.status === 429) throw limitError(r);
-  if (!r.ok) throw new FriendlyError('http', 'GitHub đang gặp lỗi (mã ' + r.status + '). Vui lòng thử lại sau ít phút.');
-  return r.text();
+  if (a.status === 404) return null;
+  if (a.status === 403 || a.status === 429) throw limitError(a);
+  if (!a.ok) throw new FriendlyError('http', 'GitHub đang gặp lỗi (mã ' + a.status + '). Vui lòng thử lại sau ít phút.');
+  return a.text();
 }
 
 function parseCsv(text) {
@@ -1395,7 +1407,7 @@ function refreshAll() {
   loadStatus().then(loadDays);
   setInterval(() => { if (!document.hidden) loadLive(); }, 90000);   // 40 lượt API/giờ, còn dư cho phần khác
   setInterval(() => { if (!document.hidden) renderLive(); }, 5000);   // cập nhật chữ "x giây trước"
-  setInterval(() => { if (!document.hidden) loadStatus(); }, 60000);
+  setInterval(() => { if (!document.hidden) loadStatus(); }, 120000);   // status.json đổi mỗi 5 phút
   setInterval(() => { if (!document.hidden && state.day) loadDay(state.day, true); }, 120000);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && Date.now() - state.lastRefresh > 60000) refreshAll();
