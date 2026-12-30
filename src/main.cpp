@@ -20,8 +20,10 @@
 #endif
 
 #include "web_page.h"
+#include "wifi_page.h"
 #include "github_sync.h"
 #include <PubSubClient.h>
+#include <Preferences.h>
 
 // ==================== MQTT (khoảng cách trực tiếp lên trang GitHub) ====================
 // Máy chủ MQTT công cộng miễn phí: ai biết tên kênh (topic) cũng xem được khoảng cách.
@@ -142,6 +144,13 @@ unsigned long lastSr04Time  = 0;
 unsigned long lastPrintTime = 0;
 bool staReported = false;
 unsigned long lastStaAttempt = 0;
+bool staRetryNow = true;   // true: loop() thử kết nối WiFi ngay (lúc khởi động, hoặc vừa thêm mạng mới)
+String staSsid;            // mạng đang kết nối hoặc đang thử
+
+// Các mạng WiFi thêm qua trang http://192.168.4.1/wifi, lưu trong bộ nhớ NVS (còn nguyên khi tắt nguồn, nạp lại code)
+struct WifiCred { String ssid, pass; };
+const size_t MAX_SAVED_WIFI = 5;
+std::vector<WifiCred> savedWifi;
 
 // Cảm biến + động cơ chạy trong tác vụ riêng (sensorTask), web/ghi file chạy trong loop().
 // Khóa này bảo vệ dữ liệu dùng chung: bộ đếm 5 phút, logBuffer, windowRows.
@@ -156,8 +165,9 @@ volatile int    ghLastCode     = 0;
 volatile time_t ghLastOk       = 0;
 
 // ==================== TIỆN ÍCH ====================
-bool wifiEnabled()   { return strlen(WIFI_SSID) > 0; }
-bool githubEnabled() { return wifiEnabled() && strlen(GITHUB_TOKEN) > 0 && strlen(GITHUB_OWNER) > 0; }
+bool wifiEnabled()   { return strlen(WIFI_SSID) > 0 || !savedWifi.empty(); }
+// Không phụ thuộc WiFi lúc khởi động: mạng có thể được thêm sau qua trang /wifi
+bool githubEnabled() { return strlen(GITHUB_TOKEN) > 0 && strlen(GITHUB_OWNER) > 0; }
 bool timeIsSet()     { return time(nullptr) > 1700000000; }
 
 void setMotor(bool on) {
@@ -729,7 +739,10 @@ void handleRoot() {
   server.send_P(200, "text/html; charset=utf-8", INDEX_HTML);
 }
 
+String jsonEsc(const String &s);
+
 void handleStatus() {
+  String ssid = WiFi.status() == WL_CONNECTED ? jsonEsc(WiFi.SSID()) : String("");
   lockState();
   char d1[12], d2[12], d3[12], m[12], nowStr[24], startStr[24], lastOk[24] = "";
   fmtJson(dist_sr04[0], d1, sizeof(d1));
@@ -746,13 +759,13 @@ void handleStatus() {
     strftime(lastOk, sizeof(lastOk), "%Y-%m-%d %H:%M:%S", &tmv);
   }
 
-  char json[900];
+  char json[1000];
   snprintf(json, sizeof(json),
            "{\"d\":[%s,%s,%s],\"alert\":%s,\"sensorAlert\":[%d,%d,%d],\"motor\":%s,"
            "\"gyFault\":%s,\"synced\":%s,\"now\":\"%s\",\"threshold\":%.0f,"
            "\"win\":{\"start\":\"%s\",\"elapsed\":%lu,\"length\":%lu,\"total\":%u,\"s\":[%u,%u,%u],\"min\":%s},"
            "\"events\":%lu,\"fs\":{\"used\":%u,\"total\":%u},"
-           "\"gh\":{\"enabled\":%s,\"wifi\":%s,\"pending\":%d,\"code\":%d,\"last\":\"%s\","
+           "\"gh\":{\"enabled\":%s,\"wifi\":%s,\"ssid\":\"%s\",\"pending\":%d,\"code\":%d,\"last\":\"%s\","
            "\"pages\":\"https://%s.github.io/%s/\"}}",
            d1, d2, d3, anyAlert ? "true" : "false",
            sensorAlert[0], sensorAlert[1], sensorAlert[2], motorState ? "true" : "false",
@@ -760,7 +773,7 @@ void handleStatus() {
            startStr, (now - windowStart) / 1000, WINDOW_MS / 1000, winTotal,
            winSensor[0], winSensor[1], winSensor[2], m,
            totalEvents, (unsigned)LittleFS.usedBytes(), (unsigned)LittleFS.totalBytes(),
-           githubEnabled() ? "true" : "false", WiFi.status() == WL_CONNECTED ? "true" : "false",
+           githubEnabled() ? "true" : "false", WiFi.status() == WL_CONNECTED ? "true" : "false", ssid.c_str(),
            (int)ghPendingCount, (int)ghLastCode, lastOk, GITHUB_OWNER, GITHUB_REPO);
   unlockState();
 
@@ -818,17 +831,170 @@ void handleClear() {
   Serial.println(">> DA XOA DU LIEU TREN GAY");
 }
 
-void setupWeb() {
-  if (wifiEnabled()) {
-    WiFi.mode(WIFI_AP_STA);
-    // Tự thử lại thưa (xem checkSta) thay vì để ESP32 quét liên tục làm rớt WiFi của gậy
-    WiFi.setAutoReconnect(false);
-    WiFi.begin(WIFI_SSID, WIFI_PASS);
-    lastStaAttempt = millis();
-  } else {
-    WiFi.mode(WIFI_AP);
+// ==================== NHIỀU MẠNG WIFI ====================
+void loadSavedWifi() {
+  Preferences p;
+  savedWifi.clear();
+  if (!p.begin("wifi", true)) return;   // chưa từng lưu mạng nào
+  int n = p.getInt("n", 0);
+  for (int i = 0; i < n && savedWifi.size() < MAX_SAVED_WIFI; i++) {
+    String s = p.getString(("s" + String(i)).c_str(), "");
+    if (s.length() > 0) savedWifi.push_back({s, p.getString(("p" + String(i)).c_str(), "")});
   }
+  p.end();
+}
+
+void storeSavedWifi() {
+  Preferences p;
+  if (!p.begin("wifi", false)) return;
+  p.clear();
+  p.putInt("n", (int)savedWifi.size());
+  for (size_t i = 0; i < savedWifi.size(); i++) {
+    p.putString(("s" + String(i)).c_str(), savedWifi[i].ssid);
+    p.putString(("p" + String(i)).c_str(), savedWifi[i].pass);
+  }
+  p.end();
+}
+
+// Mọi mạng gậy biết: mạng lưu qua trang /wifi (mới nhất trước) rồi tới mạng trong secrets.h
+std::vector<WifiCred> knownWifi() {
+  std::vector<WifiCred> v = savedWifi;
+  if (strlen(WIFI_SSID) > 0) {
+    bool dup = false;
+    for (auto &w : v) dup = dup || (w.ssid == WIFI_SSID);
+    if (!dup) v.push_back({WIFI_SSID, WIFI_PASS});
+  }
+  return v;
+}
+
+// Quét mạng xung quanh, chọn mạng đã biết có sóng mạnh nhất rồi kết nối.
+// Quét mất khoảng 2–4 giây; cảm biến và động cơ vẫn chạy trong sensorTask.
+void connectBest() {
+  std::vector<WifiCred> known = knownWifi();
+  if (known.empty()) return;
+  WiFi.disconnect();   // dừng lần thử trước (nếu có) để quét không bị lỗi
+  esp_task_wdt_reset();
+  int n = WiFi.scanNetworks();
+  esp_task_wdt_reset();
+  int best = -1, bestRssi = -1000;
+  for (int i = 0; i < n; i++) {
+    for (size_t k = 0; k < known.size(); k++) {
+      if (known[k].ssid == WiFi.SSID(i) && WiFi.RSSI(i) > bestRssi) {
+        best = (int)k;
+        bestRssi = WiFi.RSSI(i);
+      }
+    }
+  }
+  WiFi.scanDelete();
+  if (best < 0) {
+    staSsid = "";
+    Serial.println("WiFi: khong thay mang da biet nao (can WiFi 2.4 GHz), 60 giay nua thu lai");
+    return;
+  }
+  staSsid = known[best].ssid;
+  Serial.printf("WiFi: dang ket noi \"%s\" (song %d dBm)\n", staSsid.c_str(), bestRssi);
+  WiFi.begin(known[best].ssid.c_str(), known[best].pass.c_str());
+}
+
+String jsonEsc(const String &s) {
+  String o;
+  o.reserve(s.length() + 4);
+  for (size_t i = 0; i < s.length(); i++) {
+    char c = s[i];
+    if (c == '"' || c == '\\') { o += '\\'; o += c; }
+    else if ((uint8_t)c >= 0x20) o += c;
+  }
+  return o;
+}
+
+void handleWifiPage() {
+  server.send_P(200, "text/html; charset=utf-8", WIFI_HTML);
+}
+
+// Trạng thái WiFi + danh sách mạng đã lưu (không bao giờ trả mật khẩu)
+void handleWifiInfo() {
+  bool c = WiFi.status() == WL_CONNECTED;
+  String j = String("{\"connected\":") + (c ? "true" : "false");
+  j += ",\"ssid\":\"" + jsonEsc(c ? WiFi.SSID() : staSsid) + "\"";
+  j += ",\"rssi\":" + String(c ? WiFi.RSSI() : 0);
+  j += ",\"builtin\":\"" + jsonEsc(WIFI_SSID) + "\",\"saved\":[";
+  for (size_t i = 0; i < savedWifi.size(); i++) {
+    if (i) j += ",";
+    j += "\"" + jsonEsc(savedWifi[i].ssid) + "\"";
+  }
+  j += "]}";
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json; charset=utf-8", j);
+}
+
+void handleWifiScan() {
+  bool wasConnected = WiFi.status() == WL_CONNECTED;
+  if (!wasConnected) WiFi.disconnect();   // đang thử kết nối thì quét dễ lỗi
+  esp_task_wdt_reset();
+  int n = WiFi.scanNetworks();
+  esp_task_wdt_reset();
+  // Gộp các điểm phát cùng tên, giữ sóng mạnh nhất, xếp mạnh trước
+  std::vector<int> pick;
+  for (int i = 0; i < n; i++) {
+    if (WiFi.SSID(i).length() == 0) continue;   // mạng ẩn tên
+    int same = -1;
+    for (size_t k = 0; k < pick.size(); k++) if (WiFi.SSID(pick[k]) == WiFi.SSID(i)) same = (int)k;
+    if (same < 0) pick.push_back(i);
+    else if (WiFi.RSSI(i) > WiFi.RSSI(pick[same])) pick[same] = i;
+  }
+  std::sort(pick.begin(), pick.end(), [](int a, int b) { return WiFi.RSSI(a) > WiFi.RSSI(b); });
+  String j = "[";
+  for (size_t k = 0; k < pick.size() && k < 20; k++) {
+    int i = pick[k];
+    if (k) j += ",";
+    j += "{\"ssid\":\"" + jsonEsc(WiFi.SSID(i)) + "\",\"rssi\":" + String(WiFi.RSSI(i)) +
+         ",\"open\":" + (WiFi.encryptionType(i) == WIFI_AUTH_OPEN ? "true" : "false") + "}";
+  }
+  j += "]";
+  WiFi.scanDelete();
+  if (!wasConnected) staRetryNow = true;   // quét xong thì thử kết nối lại
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json; charset=utf-8", j);
+}
+
+void handleWifiAdd() {
+  String s = server.arg("ssid"), p = server.arg("pass");
+  s.trim();
+  if (s.length() == 0 || s.length() > 32 || (p.length() > 0 && p.length() < 8) || p.length() > 63) {
+    server.send(400, "application/json; charset=utf-8",
+                "{\"ok\":false,\"msg\":\"Tên WiFi 1–32 ký tự, mật khẩu 8–63 ký tự (hoặc để trống).\"}");
+    return;
+  }
+  for (size_t i = 0; i < savedWifi.size();) {
+    if (savedWifi[i].ssid == s) savedWifi.erase(savedWifi.begin() + i);
+    else i++;
+  }
+  savedWifi.insert(savedWifi.begin(), {s, p});   // mạng mới nhất được ưu tiên
+  if (savedWifi.size() > MAX_SAVED_WIFI) savedWifi.resize(MAX_SAVED_WIFI);
+  storeSavedWifi();
+  Serial.printf("WiFi: da luu mang \"%s\"\n", s.c_str());
+  if (WiFi.status() != WL_CONNECTED) staRetryNow = true;
+  server.send(200, "application/json; charset=utf-8", "{\"ok\":true}");
+}
+
+void handleWifiRemove() {
+  String s = server.arg("ssid");
+  for (size_t i = 0; i < savedWifi.size();) {
+    if (savedWifi[i].ssid == s) savedWifi.erase(savedWifi.begin() + i);
+    else i++;
+  }
+  storeSavedWifi();
+  server.send(200, "application/json; charset=utf-8", "{\"ok\":true}");
+}
+
+void setupWeb() {
+  // Luôn bật cả WiFi riêng của gậy (AP) lẫn chế độ kết nối WiFi có Internet (STA),
+  // để có thể thêm mạng qua trang /wifi bất cứ lúc nào
+  WiFi.mode(WIFI_AP_STA);
+  // Tự thử lại thưa (xem checkSta) thay vì để ESP32 quét liên tục làm rớt WiFi của gậy
+  WiFi.setAutoReconnect(false);
   WiFi.softAP(AP_SSID, AP_PASS);
+  staRetryNow = true;   // loop() kết nối ngay lần đầu
 
   // Lấy giờ chuẩn qua Internet (NTP) theo múi giờ Việt Nam
   configTime(TZ_OFFSET_SEC, 0, "pool.ntp.org", "time.google.com");
@@ -840,6 +1006,11 @@ void setupWeb() {
   server.on("/dulieu.csv", []() { sendCsvFile(DATA_FILE, "dulieu.csv"); });
   server.on("/dulieu_old.csv", []() { sendCsvFile(DATA_OLD_FILE, "dulieu_old.csv"); });
   server.on("/thongke.csv", []() { sendCsvFile(STATS_FILE, "thongke.csv"); });
+  server.on("/wifi", handleWifiPage);
+  server.on("/api/wifi", handleWifiInfo);
+  server.on("/api/wifi/scan", handleWifiScan);
+  server.on("/api/wifi/add", HTTP_POST, handleWifiAdd);
+  server.on("/api/wifi/remove", HTTP_POST, handleWifiRemove);
   server.onNotFound([]() { server.send(404, "text/plain", "Not found"); });
   server.begin();
 
@@ -858,16 +1029,16 @@ void checkSta() {
   bool connected = WiFi.status() == WL_CONNECTED;
   if (connected && !staReported) {
     staReported = true;
-    Serial.printf("Da ket noi WiFi %s, dia chi: http://%s\n", WIFI_SSID, WiFi.localIP().toString().c_str());
+    Serial.printf("Da ket noi WiFi \"%s\", dia chi: http://%s\n", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str());
   } else if (!connected) {
     if (staReported) {
       staReported = false;
       Serial.println("Mat ket noi WiFi Internet, du lieu se duoc gui bu khi co mang");
     }
-    if (millis() - lastStaAttempt >= STA_RETRY_MS) {
+    if (staRetryNow || millis() - lastStaAttempt >= STA_RETRY_MS) {
+      staRetryNow = false;
+      connectBest();
       lastStaAttempt = millis();
-      WiFi.disconnect();
-      WiFi.begin(WIFI_SSID, WIFI_PASS);
     }
   }
 }
@@ -936,6 +1107,7 @@ void setup() {
   }
   LittleFS.mkdir(UPLOAD_DIR);
 
+  loadSavedWifi();
   setupWeb();
 
   if (githubEnabled()) {

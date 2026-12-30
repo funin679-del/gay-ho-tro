@@ -53,6 +53,8 @@ Trên trang repo, bấm vào nút chọn nhánh (đang ghi `main`), gõ `data`, 
 
 Nếu upload báo không tìm thấy cổng COM, cài driver USB cho mạch: CP210x hoặc CH340, tùy loại chip in trên mạch ESP32.
 
+**Mang gậy sang chỗ có WiFi khác:** không cần sửa code. Dùng điện thoại kết nối WiFi "GayHoTro" của gậy, mở **http://192.168.4.1/wifi**, bấm **Quét mạng WiFi**, chọn mạng, nhập mật khẩu rồi bấm **Lưu và kết nối**. Gậy nhớ tối đa 5 mạng (cộng với mạng trong `secrets.h`) và tự kết nối vào mạng có sóng mạnh nhất. ESP32 chỉ dùng được WiFi băng tần **2.4 GHz**.
+
 ### 5. Sửa code sau này
 Sửa xong thì vào **Source Control**, nhập nội dung thay đổi, bấm **Commit** rồi **Sync Changes** để đưa lên GitHub. Nếu bạn sửa `docs/index.html`, trang GitHub Pages sẽ tự cập nhật sau 1–2 phút.
 

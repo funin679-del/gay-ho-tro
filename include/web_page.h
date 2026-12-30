@@ -88,6 +88,12 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
   </div>
 
   <div class="card">
+    <h2>Kết nối Internet</h2>
+    <p class="muted" id="wifiInfo">Đang kiểm tra…</p>
+    <a class="btn secondary" href="/wifi">Cài đặt WiFi cho gậy</a>
+  </div>
+
+  <div class="card">
     <h2>Các khoảng 5 phút gần đây</h2>
     <table>
       <thead><tr><th>Bắt đầu</th><th>Số lần</th><th>#1</th><th>#2</th><th>Quang</th><th>Min (cm)</th></tr></thead>
@@ -132,6 +138,11 @@ async function refresh() {
     $('wBar').style.width = Math.min(100, 100 * s.win.elapsed / s.win.length) + '%';
     $('events').textContent = s.events + ' lần';
     $('storage').textContent = 'Bộ nhớ đã dùng: ' + (s.fs.used / 1024).toFixed(0) + ' / ' + (s.fs.total / 1024).toFixed(0) + ' KB';
+    if (s.gh) {
+      $('wifiInfo').textContent = s.gh.wifi
+        ? 'Đã kết nối WiFi "' + (s.gh.ssid || '') + '". Khoảng cách đang được gửi lên trang GitHub.'
+        : 'Chưa kết nối WiFi có Internet. Bấm nút dưới để thêm WiFi (cần băng tần 2.4 GHz).';
+    }
     if (s.gh && s.gh.enabled) {
       $('ghInfo').innerHTML = 'Đồng bộ GitHub: ' + (s.gh.wifi ? 'đã có Internet' : 'chưa có Internet') +
         ' · chờ gửi: ' + s.gh.pending + ' file' + (s.gh.last ? ' · gửi thành công lúc ' + s.gh.last : '') +
