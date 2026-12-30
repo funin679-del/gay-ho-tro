@@ -165,7 +165,12 @@ volatile int    ghLastCode     = 0;
 volatile time_t ghLastOk       = 0;
 
 // ==================== TIỆN ÍCH ====================
-bool wifiEnabled()   { return strlen(WIFI_SSID) > 0 || !savedWifi.empty(); }
+bool wifiEnabled() {
+#if defined(WIFI_SSID2)
+  if (strlen(WIFI_SSID2) > 0) return true;
+#endif
+  return strlen(WIFI_SSID) > 0 || !savedWifi.empty();
+}
 // Không phụ thuộc WiFi lúc khởi động: mạng có thể được thêm sau qua trang /wifi
 bool githubEnabled() { return strlen(GITHUB_TOKEN) > 0 && strlen(GITHUB_OWNER) > 0; }
 bool timeIsSet()     { return time(nullptr) > 1700000000; }
@@ -856,13 +861,23 @@ void storeSavedWifi() {
   p.end();
 }
 
+// Mạng cài sẵn trong secrets.h: WIFI_SSID và (tùy chọn) WIFI_SSID2
+std::vector<WifiCred> builtinWifi() {
+  std::vector<WifiCred> v;
+  if (strlen(WIFI_SSID) > 0) v.push_back({WIFI_SSID, WIFI_PASS});
+#if defined(WIFI_SSID2) && defined(WIFI_PASS2)
+  if (strlen(WIFI_SSID2) > 0) v.push_back({WIFI_SSID2, WIFI_PASS2});
+#endif
+  return v;
+}
+
 // Mọi mạng gậy biết: mạng lưu qua trang /wifi (mới nhất trước) rồi tới mạng trong secrets.h
 std::vector<WifiCred> knownWifi() {
   std::vector<WifiCred> v = savedWifi;
-  if (strlen(WIFI_SSID) > 0) {
+  for (auto &b : builtinWifi()) {
     bool dup = false;
-    for (auto &w : v) dup = dup || (w.ssid == WIFI_SSID);
-    if (!dup) v.push_back({WIFI_SSID, WIFI_PASS});
+    for (auto &w : v) dup = dup || (w.ssid == b.ssid);
+    if (!dup) v.push_back(b);
   }
   return v;
 }
@@ -917,7 +932,13 @@ void handleWifiInfo() {
   String j = String("{\"connected\":") + (c ? "true" : "false");
   j += ",\"ssid\":\"" + jsonEsc(c ? WiFi.SSID() : staSsid) + "\"";
   j += ",\"rssi\":" + String(c ? WiFi.RSSI() : 0);
-  j += ",\"builtin\":\"" + jsonEsc(WIFI_SSID) + "\",\"saved\":[";
+  j += ",\"builtin\":[";
+  std::vector<WifiCred> b = builtinWifi();
+  for (size_t i = 0; i < b.size(); i++) {
+    if (i) j += ",";
+    j += "\"" + jsonEsc(b[i].ssid) + "\"";
+  }
+  j += "],\"saved\":[";
   for (size_t i = 0; i < savedWifi.size(); i++) {
     if (i) j += ",";
     j += "\"" + jsonEsc(savedWifi[i].ssid) + "\"";

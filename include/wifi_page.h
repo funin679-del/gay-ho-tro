@@ -92,7 +92,7 @@ async function info() {
       : '<b class="bad">Chưa kết nối Internet</b>' + (s.ssid ? ' (đang thử "' + esc(s.ssid) + '")' : '') +
         '. Gậy vẫn đo và rung bình thường, chỉ chưa gửi được dữ liệu lên trang GitHub.';
     let h = '';
-    if (s.builtin) h += '<div class="net"><span>' + esc(s.builtin) + ' <span class="muted">(cài sẵn trong code)</span></span></div>';
+    (s.builtin || []).forEach(n => { h += '<div class="net"><span>' + esc(n) + ' <span class="muted">(cài sẵn trong code)</span></span></div>'; });
     s.saved.forEach(n => { h += '<div class="net"><span>' + esc(n) + '</span><button class="warn" data-del="' + esc(n) + '">Xóa</button></div>'; });
     $('saved').innerHTML = h || '<p class="muted">Chưa lưu mạng nào.</p>';
   } catch (e) {
